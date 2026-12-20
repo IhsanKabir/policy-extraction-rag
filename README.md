@@ -34,22 +34,79 @@ prompts and settings, but hosted models can change behind a fixed name.
 
 ## Score your own model
 
-Anyone can test a model on the benchmark. Run it on the 250 clauses in
-`release/clauses.jsonl` (the input is `clause_text`), write one JSON object per
-line with the clause's `record_id` and any of the 12 schema fields
-([`docs/policy_schema.md`](docs/policy_schema.md)), then:
+Anyone can test a model on this benchmark. No API keys or extra packages are
+needed for scoring; Python 3.11 or newer and this repository are enough.
+
+**1. Get the data.**
+
+```bash
+git clone https://github.com/IhsanKabir/policy-extraction-rag.git
+cd policy-extraction-rag
+```
+
+The 250 clauses are in `release/clauses.jsonl`, one JSON object per line. Your
+model reads `clause_text` (the surrounding passage is in `chunk_text` if you
+want context) and keeps the `record_id`.
+
+**2. Run your model and save one line per clause** with the `record_id` and any
+of the 12 fields. Leave a field out, or set it to `null`, when the clause does
+not state it: a value where the gold is empty counts against precision.
+
+| Field | Values |
+|---|---|
+| `policy_topic` | `refund`, `reissue_change`, `cancellation`, `no_show`, `go_show`, `waiver`, `other` |
+| `action` | `allowed`, `not_allowed`, `conditional`, `unknown` |
+| `penalty_type` | `fixed_amount`, `percentage`, `forfeiture`, `free`, `fare_difference_only`, `tax_only`, `mixed`, `unknown` |
+| `before_after_departure` | `before_departure`, `after_departure`, `both`, `not_applicable`, `unknown` |
+| `penalty_amount`, `penalty_percent` | numbers |
+| `fare_difference_required` | `true` or `false` |
+| `penalty_currency`, `time_window`, `tax_refund_rule` | text (e.g. `"THB"`, `"24 hours"`) |
+| `eligibility_conditions`, `exceptions` | lists of text |
+
+Field definitions and edge cases are in [`docs/LABELING_GUIDE.md`](docs/LABELING_GUIDE.md).
+A minimal loop:
+
+```python
+import json
+
+def my_model(clause: str) -> dict:
+    # replace with your extractor; return only the fields the clause states
+    return {"policy_topic": "refund", "action": "not_allowed"} if "refund" in clause.lower() else {}
+
+with open("release/clauses.jsonl", encoding="utf-8") as src, \
+     open("my_predictions.jsonl", "w", encoding="utf-8") as out:
+    for line in src:
+        clause = json.loads(line)
+        pred = {"record_id": clause["record_id"], **my_model(clause["clause_text"])}
+        out.write(json.dumps(pred) + "\n")
+```
+
+**3. Score it.**
 
 ```bash
 python scripts/score.py --pred my_predictions.jsonl --method my-model
 ```
 
-The scorer rebuilds the gold labels from `release/` and prints micro F1 with a
-95% bootstrap interval, plus topic and action accuracy, for each view. The
-paper's headline numbers are the `all_dedup` view (132 clauses after
-near-duplicate removal) against annotator A. Add `--labels adjudicated` or
-`--labels annotator_b_iaa` to score against the other label sets, and leave a
-field out or null when the clause does not state it, since a value where the
-gold is empty counts against precision.
+The script rebuilds the gold labels from `release/` and prints micro F1 with a
+95% bootstrap interval, plus topic and action accuracy, for each view. Compare
+with the paper on the `all_dedup` row (132 clauses after near-duplicate
+removal, against annotator A). Add `--labels adjudicated` or
+`--labels annotator_b_iaa` to score against the other label sets, and
+`--out scores.json` to save the full results.
+
+**Scores to compare against** (micro F1 x100, `all_dedup`, annotator A):
+
+| System | Micro F1 |
+|---|---|
+| Keyword rule baseline | 48.6 |
+| Qwen2.5-7B, plain prompt | 45.2 |
+| Claude Sonnet 5.5, plain prompt | 63.5 |
+| Claude Opus 5.5, plain prompt | 65.6 |
+| Claude Opus 5.5 + citations + guide (best) | 75.4 |
+
+These scores cover only the 132 clauses that state a rule. The paper also
+scores the 84 clauses without a rule (Section 5.5), where filling any field is
+wrong.
 
 ## Layout
 
