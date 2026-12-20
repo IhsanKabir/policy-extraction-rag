@@ -32,6 +32,25 @@ reproduces the metrics from the saved predictions; rerunning the models
 (`extractors/claude_batch.py`, `extractors/llm_pipeline.py`) uses the same
 prompts and settings, but hosted models can change behind a fixed name.
 
+## Score your own model
+
+Anyone can test a model on the benchmark. Run it on the 250 clauses in
+`release/clauses.jsonl` (the input is `clause_text`), write one JSON object per
+line with the clause's `record_id` and any of the 12 schema fields
+([`docs/policy_schema.md`](docs/policy_schema.md)), then:
+
+```bash
+python scripts/score.py --pred my_predictions.jsonl --method my-model
+```
+
+The scorer rebuilds the gold labels from `release/` and prints micro F1 with a
+95% bootstrap interval, plus topic and action accuracy, for each view. The
+paper's headline numbers are the `all_dedup` view (132 clauses after
+near-duplicate removal) against annotator A. Add `--labels adjudicated` or
+`--labels annotator_b_iaa` to score against the other label sets, and leave a
+field out or null when the clause does not state it, since a value where the
+gold is empty counts against precision.
+
 ## Layout
 
 | Path | Contents |

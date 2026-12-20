@@ -2,7 +2,7 @@
 
 Data and system outputs for the paper *Asking for Evidence Helps, Enforcing It Can
 Hurt: Citation-Grounded Extraction of Airline Refund and Change Conditions*
-(draft: `paper/draft.md`). Regenerate every reported number with:
+(source: `paper/main.tex`). Regenerate every reported number with:
 
 ```
 python scripts/reproduce.py
