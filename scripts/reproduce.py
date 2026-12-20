@@ -94,6 +94,7 @@ def commands(snapshots: dict[str, Path]) -> list[list[str]]:
              py + [s("retrieval_eval.py")],
              py + [s("rule_detection.py")],
              py + [s("robustness_analysis.py")],
+             py + [s("sensitivity_analysis.py")],
              py + [s("score_audits.py")]]
     return cmds
 

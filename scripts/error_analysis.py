@@ -8,10 +8,15 @@ gold, near-duplicates removed), every scored field is classed as
   spurious - gold empty, prediction present.
 It also gives topic and action confusions, and the same counts per genre.
 
-For every citation-gated method, each value the gate nulled (model asserted it,
-no quote grounded it) is classed against gold: a "cost" when the raw value was
-right, a "benefit" when it was wrong or gold is empty. This is the mechanism
-behind the citation-gate result.
+For every citation-gated method, each value the gate removed (a scalar field it
+nulled, or a list field from which it dropped at least one item) is classed
+against gold: a "cost" when the raw value was right, a "benefit" when it was
+wrong or gold is empty. The reasons scalar values fail the gate are counted
+too. This is the mechanism behind the citation-gate result.
+
+Corrected 2026-11-12: list fields were counted as removed whenever they had
+items, even when the gate kept every item. That inflated the removal counts
+(not any F1 score, which is computed from the predictions themselves).
 
 Counts go to results/v1c_error_analysis.json. Example clauses (airline text)
 go to handoff/error_examples.md, which is gitignored.
@@ -71,15 +76,56 @@ def confusion(gold: list[dict], preds: dict[str, dict], field: str) -> dict[str,
     return dict(pairs.most_common())
 
 
+def gate_removed(report: dict) -> bool:
+    """Did the gate remove anything from this field? List fields are judged per
+    item, so a list whose items all survived was not touched."""
+    if "items" in report:
+        return any(not item.get("grounded") for item in report["items"])
+    return not report.get("grounded")
+
+
+def _norm(text: str) -> str:
+    return " ".join(str(text).split()).lower()
+
+
+def gate_reasons(gold: list[dict], preds: dict[str, dict]) -> dict:
+    """Why asserted values fail the gate. Scalar values need a quote, so each
+    failure is split by what was wrong with it. List items need no quote (the
+    gate looks for each item in the clause), so they are only counted."""
+    scalar = collections.Counter(asserted=0, grounded=0, no_quote=0, quote_not_a_string=0,
+                                 quote_not_in_clause=0, value_not_in_quote=0)
+    items = collections.Counter(asserted=0, dropped=0)
+    for g in gold:
+        p = preds.get(g["record_id"]) or {}
+        citations = (p.get("model_raw_fields") or {}).get("citations")
+        citations = citations if isinstance(citations, dict) else {}
+        clause = _norm(p.get("clause_text") or "")
+        for f, v in ((p.get("grounding") or {}).get("fields") or {}).items():
+            if "items" in v:
+                items["asserted"] += len(v["items"])
+                items["dropped"] += sum(not item.get("grounded") for item in v["items"])
+                continue
+            scalar["asserted"] += 1
+            quote = citations.get(f)
+            if v.get("grounded"):
+                scalar["grounded"] += 1
+            elif isinstance(quote, str) and quote.strip():
+                scalar["quote_not_in_clause" if _norm(quote) not in clause else "value_not_in_quote"] += 1
+            elif quote is None or isinstance(quote, str):
+                scalar["no_quote"] += 1
+            else:
+                scalar["quote_not_a_string"] += 1
+    return {"scalar": dict(scalar), "list_items": dict(items)}
+
+
 def gate_effect(gold: list[dict], preds: dict[str, dict]) -> dict:
-    """Class every value the citation gate nulled by what gold says about it."""
+    """Class every value the citation gate removed by what gold says about it."""
     out = {f: collections.Counter() for f in E.FIELDS}
     for g in gold:
         p = preds.get(g["record_id"]) or {}
         raw = p.get("model_raw_fields") or {}
-        nulled = [f for f, v in ((p.get("grounding") or {}).get("fields") or {}).items()
-                  if not v.get("grounded")]
-        for f in nulled:
+        removed = [f for f, v in ((p.get("grounding") or {}).get("fields") or {}).items() if gate_removed(v)]
+        for f in removed:
             if f not in out or E.is_empty(raw.get(f)):
                 continue
             kind = classify(f, g.get(f), raw.get(f))
@@ -133,7 +179,8 @@ def main() -> int:
     by_genre = {genre: field_errors([g for g in gold if g["genre"] == genre], preds)[0]
                 for genre in ("fare_rule", "policy_text")}
     cited = {m: E.load_pred(Path(p)) for m, p in METHODS.items() if "cite" in m}
-    gates = {m: {**gate_effect(gold, p), **gate_ablation(gold, p)} for m, p in cited.items()}
+    gates = {m: {**gate_effect(gold, p), "reasons": gate_reasons(gold, p), **gate_ablation(gold, p)}
+             for m, p in cited.items()}
     report = {"method": args.method, "n_records": len(gold), "fields": counts, "by_genre": by_genre,
               "topic_confusion": confusion(gold, preds, "policy_topic"),
               "action_confusion": confusion(gold, preds, "action"),
@@ -147,10 +194,10 @@ def main() -> int:
     print(f"{'field':26s} " + " ".join(f"{k:>8s}" for k in KINDS))
     for f, c in counts.items():
         print(f"{f:26s} " + " ".join(f"{c.get(k, 0):8d}" for k in KINDS))
-    print("citation gate: values nulled (classed against gold); micro F1 without -> with the gate")
+    print("citation gate: values removed (classed against gold), why values fail, micro F1 without -> with the gate")
     for m, g in gates.items():
         d, (lo, hi) = g["gate_delta"]["delta"], g["gate_delta"]["ci95"]
-        print(f"  {m:24s} {g['total']}\n  {'':24s} F1 {100 * g['ungated_f1']:.1f} -> {100 * g['gated_f1']:.1f}"
+        print(f"  {m:24s} {g['total']}\n  {'':24s} {g['reasons']}\n  {'':24s} F1 {100 * g['ungated_f1']:.1f} -> {100 * g['gated_f1']:.1f}"
               f"  delta {100 * d:+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}]")
     return 0
 

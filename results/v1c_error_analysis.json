@@ -194,9 +194,9 @@
   "citation_gate": {
     "Qwen 7B + cite": {
       "total": {
-        "cost: right value removed": 110,
-        "benefit: wrong value removed": 53,
-        "benefit: spurious value removed": 54
+        "cost: right value removed": 90,
+        "benefit: wrong value removed": 28,
+        "benefit: spurious value removed": 31
       },
       "by_field": {
         "policy_topic": {
@@ -229,13 +229,22 @@
           "benefit: spurious value removed": 2
         },
         "eligibility_conditions": {
-          "benefit: wrong value removed": 23,
-          "benefit: spurious value removed": 24,
-          "cost: right value removed": 22
+          "benefit: spurious value removed": 2,
+          "cost: right value removed": 2
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 231,
+          "grounded": 86,
+          "no_quote": 139,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 2,
+          "value_not_in_quote": 4
         },
-        "exceptions": {
-          "benefit: spurious value removed": 1,
-          "benefit: wrong value removed": 2
+        "list_items": {
+          "asserted": 101,
+          "dropped": 4
         }
       },
       "gated_f1": 0.2562396006655574,
@@ -250,9 +259,9 @@
     },
     "Qwen 7B + cite + guide": {
       "total": {
-        "cost: right value removed": 74,
-        "benefit: wrong value removed": 34,
-        "benefit: spurious value removed": 37
+        "cost: right value removed": 59,
+        "benefit: wrong value removed": 23,
+        "benefit: spurious value removed": 25
       },
       "by_field": {
         "policy_topic": {
@@ -282,13 +291,21 @@
           "benefit: spurious value removed": 1
         },
         "eligibility_conditions": {
-          "benefit: wrong value removed": 10,
-          "benefit: spurious value removed": 10,
-          "cost: right value removed": 16
+          "cost: right value removed": 1
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 239,
+          "grounded": 133,
+          "no_quote": 98,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 5,
+          "value_not_in_quote": 3
         },
-        "exceptions": {
-          "benefit: spurious value removed": 2,
-          "benefit: wrong value removed": 1
+        "list_items": {
+          "asserted": 60,
+          "dropped": 1
         }
       },
       "gated_f1": 0.3577235772357723,
@@ -303,9 +320,8 @@
     },
     "Sonnet 5.5 + cite": {
       "total": {
-        "cost: right value removed": 37,
-        "benefit: spurious value removed": 24,
-        "benefit: wrong value removed": 16
+        "cost: right value removed": 4,
+        "benefit: spurious value removed": 4
       },
       "by_field": {
         "policy_topic": {
@@ -316,15 +332,20 @@
         },
         "penalty_currency": {
           "cost: right value removed": 1
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 326,
+          "grounded": 318,
+          "no_quote": 7,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 0,
+          "value_not_in_quote": 1
         },
-        "eligibility_conditions": {
-          "benefit: wrong value removed": 16,
-          "benefit: spurious value removed": 15,
-          "cost: right value removed": 31
-        },
-        "exceptions": {
-          "benefit: spurious value removed": 5,
-          "cost: right value removed": 2
+        "list_items": {
+          "asserted": 84,
+          "dropped": 0
         }
       },
       "gated_f1": 0.6762936221419976,
@@ -339,9 +360,8 @@
     },
     "Sonnet 5.5 + cite + ctx": {
       "total": {
-        "cost: right value removed": 34,
-        "benefit: spurious value removed": 28,
-        "benefit: wrong value removed": 16
+        "cost: right value removed": 2,
+        "benefit: spurious value removed": 3
       },
       "by_field": {
         "policy_topic": {
@@ -352,16 +372,20 @@
         },
         "penalty_currency": {
           "cost: right value removed": 1
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 345,
+          "grounded": 340,
+          "no_quote": 4,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 0,
+          "value_not_in_quote": 1
         },
-        "eligibility_conditions": {
-          "benefit: wrong value removed": 15,
-          "benefit: spurious value removed": 20,
-          "cost: right value removed": 30
-        },
-        "exceptions": {
-          "benefit: spurious value removed": 5,
-          "cost: right value removed": 2,
-          "benefit: wrong value removed": 1
+        "list_items": {
+          "asserted": 90,
+          "dropped": 0
         }
       },
       "gated_f1": 0.7047841306884481,
@@ -376,19 +400,27 @@
     },
     "Opus 5.5 + cite": {
       "total": {
-        "benefit: wrong value removed": 19,
-        "benefit: spurious value removed": 38,
-        "cost: right value removed": 37
+        "benefit: spurious value removed": 1,
+        "benefit: wrong value removed": 1
       },
       "by_field": {
         "eligibility_conditions": {
-          "benefit: wrong value removed": 19,
-          "benefit: spurious value removed": 31,
-          "cost: right value removed": 35
+          "benefit: spurious value removed": 1,
+          "benefit: wrong value removed": 1
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 383,
+          "grounded": 383,
+          "no_quote": 0,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 0,
+          "value_not_in_quote": 0
         },
-        "exceptions": {
-          "benefit: spurious value removed": 7,
-          "cost: right value removed": 2
+        "list_items": {
+          "asserted": 146,
+          "dropped": 2
         }
       },
       "gated_f1": 0.6970684039087949,
@@ -403,22 +435,28 @@
     },
     "Opus 5.5 + cite + guide": {
       "total": {
-        "benefit: wrong value removed": 17,
-        "benefit: spurious value removed": 12,
-        "cost: right value removed": 33
+        "benefit: wrong value removed": 2
       },
       "by_field": {
         "action": {
           "benefit: wrong value removed": 1
         },
         "eligibility_conditions": {
-          "benefit: wrong value removed": 16,
-          "benefit: spurious value removed": 7,
-          "cost: right value removed": 31
+          "benefit: wrong value removed": 1
+        }
+      },
+      "reasons": {
+        "scalar": {
+          "asserted": 417,
+          "grounded": 416,
+          "no_quote": 1,
+          "quote_not_a_string": 0,
+          "quote_not_in_clause": 0,
+          "value_not_in_quote": 0
         },
-        "exceptions": {
-          "benefit: spurious value removed": 5,
-          "cost: right value removed": 2
+        "list_items": {
+          "asserted": 79,
+          "dropped": 1
         }
       },
       "gated_f1": 0.7535287730727471,

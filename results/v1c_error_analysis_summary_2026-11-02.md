@@ -20,26 +20,32 @@ run again with the gate off (the model's raw values from the same run) separates
 
 (micro F1 x100, paired bootstrap 95% CI, 2000 resamples)
 
+**Correction, 2026-11-12.** The counts in this section were wrong until this date.
+`scripts/error_analysis.py` counted every list field that had items as removed by
+the gate, even when the gate kept every item. The F1 figures above were never
+affected (they come from the predictions). The counts below are from the fixed
+script (`results/v1c_error_analysis.json`, keys `total` and `reasons`).
+
 - For strong models, the gain comes from **asking for evidence**, not from the gate.
-  The gate is nearly free for them: what it removes is mostly eligibility lists, and
-  right and wrong removals roughly cancel (Opus + cite + guide: 33 right values
-  removed vs 29 wrong or spurious ones).
+  The gate is nearly free for them because it removes almost nothing: 2 values for
+  Opus + cite + guide (both wrong), 2 for Opus + cite, 8 for Sonnet + cite
+  (4 right, 4 spurious).
 - For Qwen 7B the prompt is neutral and **the gate does all the damage**: it removed
-  110 right values against 107 wrong or spurious ones, and right values weigh more in F1.
-- Why values fail the gate (asserted values on the 132 records; corrected 2026-11-02,
-  an earlier version of this note mis-split these counts):
+  90 right values against 59 wrong or spurious ones.
+- Why values fail the gate (asserted values on the 132 records). Single-valued
+  fields need a quote. List items need none, the gate looks for each item in the clause.
 
-  | Model | Grounded | Field left uncited | Quote as a list | Quote not in clause | Quote found, value not in it |
-  |---|---|---|---|---|---|
-  | Qwen 7B | 86 | 159 | 10 | 6 | 42 |
-  | Sonnet 5.5 | 318 | 7 | 0 | 0 | 70 |
-  | Opus 5.5 | 383 | 0 | 0 | 0 | 94 |
+  | Model | Single values asserted | Grounded | No quote | Quote not in clause | Quote found, value not in it | List items asserted | List items dropped |
+  |---|---|---|---|---|---|---|---|
+  | Qwen 7B + cite | 231 | 86 | 139 | 2 | 4 | 101 | 4 |
+  | Sonnet 5.5 + cite | 326 | 318 | 7 | 0 | 1 | 84 | 0 |
+  | Opus 5.5 + cite | 383 | 383 | 0 | 0 | 0 | 146 | 2 |
+  | Opus 5.5 + cite + guide | 417 | 416 | 1 | 0 | 0 | 79 | 1 |
 
-  Qwen returns the citations object but leaves over half its values (159 of 303)
-  without a quote: a failure to follow the output instructions, not invented quotes
-  (only 6 quotes are absent from the clause). Sonnet and Opus quote nearly every
-  value; what the gate removes for them are values, mostly paraphrased eligibility
-  items, that do not appear word for word in their own quote.
+  Qwen returns the citations object but leaves most of its single-valued fields
+  (139 of 231) without a quote: a failure to follow the output instructions, not
+  invented quotes (only 2 quotes are absent from the clause). Sonnet and Opus quote
+  nearly every value, so the gate has almost nothing to remove.
 
 Implication for the paper: the claim should be "asking strong models to cite evidence
 improves extraction; a strict verbatim-grounding gate costs them almost nothing but

@@ -26,57 +26,59 @@ Citation-Grounded Extraction of Airline Refund and Change Conditions\\
 \author{A K M Ihsan Kabir\\
 \small Independent researcher, Dhaka, Bangladesh\\
 \small\texttt{ihsankabir999@gmail.com}}
-\date{November 2026}
+\date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Airline refund, cancellation and change conditions are published as fare rules and terms pages written in inconsistent semi-structured language, and travel agents still read them by hand. I release a pilot benchmark for extracting these conditions into a 12-field schema: 250 clauses from 12 public airline documents (11 carriers), 166 labelled with fields and 84 marked as stating no rule. I compare a keyword rule baseline, a local 7B model (Qwen2.5-7B) and two frontier models (Claude Sonnet~5.5 and Opus~5.5), each with and without a \emph{citation} condition: the model quotes the clause text behind every value, and a gate removes values whose quote, or whose value within the quote, does not occur in the clause. The gate checks textual traceability, not whether the quote supports the value, although a manual audit found 42 of 46 accepted values supported. My main finding separates the two halves of this condition. Asking frontier models for quotes improves extraction by 3 to 5 F1 points; the gain holds against both annotators and the adjudicated labels, when whole documents rather than clauses are resampled, and in every pairing of three repeated runs, and the same request makes the models leave clauses without a rule empty more often. The gate itself moves their scores by less than one point but removes 18.6 points from the 7B model, which leaves half of its values without a quote. Absolute scores depend on the annotation: inter-annotator agreement is moderate (topic $\kappa = 0.51$); frontier models beat the rules against the primary annotator's labels but not against the second annotator's; and the best micro F1 (75.4, on clauses known to state a rule) is dominated by the topic and action fields. Over all scored clauses, including those without a rule, the best systems reach 65 to 66 F1, and placed behind a retriever the best extractor recovers 45 to 51\% of gold field values instead of 79\%.
+Airline refund, cancellation and change conditions are published as fare rules and terms pages in inconsistent, semi-structured language, and they are still read by hand. This paper releases a pilot benchmark of 250 clauses from 12 public airline documents (11 carriers), of which 166 are labelled in a 12-field schema and 84 state no rule. A keyword rule baseline, a locally run open model (Qwen2.5-7B) and two frontier models accessed through an API (Claude Sonnet~5.5 and Opus~5.5) are compared with and without a \emph{citation condition}. In this condition the model must quote the clause text that supports each extracted value, and a gate deletes any value whose quote is not found in the clause. Separating these two parts shows that asking the frontier models for quotes improves F1 by 3 to 5 points, mainly through higher precision, and the gain holds against both annotators, under document-level resampling and across repeated runs. The gate changes their scores by less than one point but costs the 7B model 18.6 points, because most of its values come without a quote. Other results are weaker. Inter-annotator agreement is moderate (topic $\kappa = 0.51$), the frontier models beat the rules only on the primary annotator's labels, and scores fall when clauses without a rule are included or a retriever is added. Both frontier models come from one provider, so the finding needs testing on other model families.
 \end{abstract}
 
 \section{Introduction}
 
-When a passenger asks to change or refund a ticket, an agent must find what the fare allows: whether the change is permitted, what it costs, until when, and whether the fare difference applies. These conditions live in ATPCO fare-rule categories (Cat~16 penalties, Cat~31 voluntary changes, Cat~33 voluntary refunds) and in carriers' public conditions of carriage, written as free text with carrier-specific layouts. Misreading them costs money in both directions: unrecoverable penalties, or refunds that were never due.
+When a passenger asks to change or refund a ticket, an agent or airline employee has to find out whether the change is permitted, what it costs, until when, and whether the fare difference applies. These conditions live in ATPCO fare-rule categories (Cat~16 penalties, Cat~31 voluntary changes, Cat~33 voluntary refunds) and in airlines' public conditions of carriage, written as free text with carrier-specific layouts. The layouts differ from one carrier to the next, and misreading them costs money either way, through unrecoverable penalties or refunds that were never due. Going through them and confirming the answer also takes a significant amount of time.
 
-This paper grew out of my own work in the pricing department of US-Bangla Airlines. Colleagues and management regularly ask me what a fare allows: can the ticket be changed, what will it cost, is any of it refundable. Finding out means searching the GDS or the airline's website, or emailing the airline and waiting for a reply; for unusual cases the quickest route is often the most senior person in the office. Keeping these rules in a form that other departments can read means repeating the work whenever a carrier changes its conditions. I wanted a system that turns the long text into a short summary and shows where each value came from, so that anyone can check it. US-Bangla's own conditions are not part of the benchmark.
+This paper grew out of my own work in the pricing department of US-Bangla Airlines. Colleagues and management often ask me what a fare allows, such as whether the ticket can be changed, what it will cost and whether any of it is refundable. Finding out means searching the GDS or the airline's website, or emailing the airline and waiting for a reply. For unusual cases, the quickest route is often the most senior person in the office. Keeping these rules in an easier form that other departments can read means repeating the work whenever a carrier changes its conditions. I wanted a system that turns the long text into a short summary and shows where each value came from, so that anyone can check it. US-Bangla's own conditions are not part of the benchmark.
 
-Large language models can read this text, but before anyone acts on an answer they need to know \emph{where} it came from. The natural way to provide that is to require the model to cite its source, and whether this actually helps is what I test. I ask two questions:
+Large language models can read this text, but before anyone acts on an answer they need to know \emph{where} it came from. Airlines can be held to what their software tells customers. A Canadian tribunal held Air Canada liable after its website chatbot wrongly told a passenger that a bereavement fare could be claimed retroactively \citep{moffatt2024aircanada}. The natural way to show where an answer came from is to require the model to cite its source, and whether this actually helps is what I test. I ask two questions.
 \begin{enumerate}
   \item How well do current models extract refund and change conditions into a fixed schema, compared with hand-written rules?
-  \item Does requiring citations help, and if so, is it the request for evidence or the enforcement of it that matters?
+  \item Does asking the model to quote its evidence improve extraction, and does deleting values without a valid quote improve it further?
 \end{enumerate}
 
-\noindent Contributions:
+\noindent The paper makes five contributions.
 \begin{itemize}
   \item \textbf{A pilot benchmark} of 250 airline policy clauses with a 12-field schema, a 123-line annotation guide, a second-annotator agreement study, an adjudicated subset and a blind self-relabel (Section~\ref{sec:data}).
   \item \textbf{A comparison} of rules, a local 7B model and two frontier models under plain, citation, chunk-context and guideline prompts (Section~\ref{sec:methods}).
-  \item \textbf{An ablation that separates citation prompting from citation enforcement} using each run's own pre-gate values (Section~\ref{sec:cite}). For frontier models the gain comes from asking for evidence; the verbatim gate is nearly free for them and harmful for a small model.
-  \item \textbf{An audit of label provenance}: some gold labels were revised in consistency passes drafted with the help of one of the evaluated model families. I report every result on the untouched labels as well (Section~\ref{sec:provenance}).
-  \item \textbf{Checks on what the scores mean}: per-field results with their support, a manual audit of accepted quotes and of deadline direction, scoring of the clauses without a rule, document-level resampling, and a retrieval step in front of the extractor (Sections~\ref{sec:fields}--\ref{sec:retrieval}).
+  \item \textbf{An ablation that separates citation prompting from citation enforcement} using each run's own pre-gate values (Section~\ref{sec:cite}). For frontier models the gain comes from asking for evidence, while the verbatim gate is nearly free for them and harmful for a small model.
+  \item \textbf{An audit of label provenance}. Some gold labels were revised in consistency passes drafted with the help of one of the evaluated model families. I report every result on the untouched labels as well (Section~\ref{sec:provenance}).
+  \item \textbf{Checks on what the scores mean}, covering per-field results with their support, a manual audit of accepted quotes and of deadline direction, scoring of the clauses without a rule, document-level resampling, and a retrieval step in front of the extractor (Sections~\ref{sec:fields}--\ref{sec:retrieval}).
 \end{itemize}
 
-This is a pilot: the scored set is small (132 records after near-duplicate removal, from 12 documents), and the gold labels come mainly from one annotator. I treat the results as evidence about effect directions and failure modes, not as a leaderboard; the citation finding is the result that holds under every check I ran.
+This is a pilot. The scored set is small (132 records after near-duplicate removal, from 12 documents), and the gold labels come mainly from one annotator. I treat the results as evidence about effect directions and failure modes, not as a leaderboard. The citation finding is the result that holds under every check I ran.
 
 \section{Related work}
 
-\paragraph{Extraction from contracts and policies.} Legal and policy text has established extraction benchmarks: CUAD labels 41 clause categories in 510 commercial contracts, annotated by trained law students \citep{hendrycks2021cuad}, and OPP-115 annotates data practices in 115 website privacy policies \citep{wilson2016opp}. Both make the point that what a benchmark can measure is set by its schema and the care of its annotation as much as by the model. Airline conditions read more like policy text than contracts, but they carry typed values (fees, currencies, percentages, time windows) that span annotation cannot hold, so I label typed fields.
+\paragraph{Extraction from contracts and policies.} Legal and policy text has established extraction benchmarks. CUAD labels 41 clause categories in 510 commercial contracts, annotated by trained law students \citep{hendrycks2021cuad}, and OPP-115 annotates data practices in 115 website privacy policies \citep{wilson2016opp}. ContractNLI asks whether a contract supports, contradicts or does not mention a hypothesis, and requires the system to point to the spans that justify the decision \citep{koreeda2021contractnli}. LegalBench collects 162 legal reasoning tasks built by legal professionals \citep{guha2023legalbench}. These works make the point that what a benchmark can measure is set by its schema and the care of its annotation as much as by the model. Airline conditions read more like policy text than contracts, but they carry typed values (fees, currencies, percentages, time windows) that span annotation cannot hold, so I label typed fields. Like ContractNLI, I also ask for the text that supports each answer, but as a quote attached to a field rather than a labelled span.
 
 \paragraph{Structured extraction with LLMs.} Large language models extract schema-shaped records from technical text with little or no task-specific training (\citealp{dagdelen2024structured}, for materials chemistry). I use prompted frontier and open models without fine-tuning and score typed fields against human labels.
 
-\paragraph{Attribution and citation.} \citet{rashkin2023ais} define attribution to identified sources (AIS) as a standard for checking generated statements against evidence, and ALCE benchmarks LLMs that generate text with citations, finding that even strong models leave many statements unsupported \citep{gao2023alce}. These works evaluate citations produced alongside free-text answers. I study a narrower setting, verbatim quotes for structured fields checked mechanically against the source clause, and separate the effect of asking for evidence from the effect of enforcing it.
+\paragraph{Output format and constrained decoding.} Asking a model for a fixed output format can change what it gets right. \citet{tam2024speak} compare free-form answers with answers in JSON, XML and other required formats, imposed through format instructions or JSON mode, and find that format restrictions lower performance on reasoning tasks, more so the stricter the restriction, while classification tasks hold up or improve. They also find that parsing errors are not the main cause of the gap and can be repaired with a corrective step. JSONSchemaBench evaluates constrained decoding frameworks on 10K real-world JSON schemas and reports that constrained decoding did not lower, and slightly raised, accuracy on its downstream tasks \citep{geng2025jsonschemabench}. My gate result is related but not the same question. These studies ask whether a format constraint changes the content a model generates. My gate is applied after generation and deletes values whose quote is missing or wrong. For the 7B model, asking for quotes made no significant difference ($-0.9$ F1, interval $-3.7$ to $+1.6$), and the loss came from deleting values the model had not quoted, which is closer to the parsing failures that \citet{tam2024speak} find repairable than to a loss of reasoning. I did not test constrained decoding or a repair step.
 
-\paragraph{Language technology for aviation text.} Aviation NLP has concentrated on operational messages: NOTAMs have been processed with self-supervised language models for criticality prediction, entity recognition and structured translation \citep{arnold2022notam}, and recent work parses them with LLMs into structured, knowledge-grounded outputs \citep{liu2025knots,liu2026notamevolve}. LLM agents have also been used to explain and resolve air traffic conflicts in simulation \citep{andriuskevicius2024atc}. I did not find a public benchmark for extracting airline commercial conditions such as refund and change rules; this paper starts on that gap, on the commercial side of aviation that passengers and travel agents deal with every day.
+\paragraph{Attribution and citation.} \citet{rashkin2023ais} define attribution to identified sources (AIS) as a standard for checking generated statements against evidence, and ALCE benchmarks LLMs that generate text with citations, finding that even strong models leave many statements unsupported \citep{gao2023alce}. GopherCite trains a model to support its answers with quotes from retrieved documents and to abstain when unsure \citep{menick2022gophercite}, and \citet{bohnet2022attributed} define attributed question answering with an evaluation framework checked against human ratings. Human audits of generative search engines found that only about half of their generated sentences were fully supported by their citations \citep{liu2023verifiability}. \citet{weller2024according} show that simply prompting a model to answer ``according to'' a source increases how much of its answer is quoted from that source, and often improves the task score, which is the closest precedent to my finding that asking for quotes raises precision. Earlier, ERASER benchmarked models that output rationales, extracted from the input, alongside their predictions \citep{deyoung2020eraser}. These works evaluate citations produced alongside free-text answers or classification labels. I study a narrower setting, verbatim quotes for structured fields checked mechanically against the source clause, and separate the effect of asking for evidence from the effect of enforcing it.
+
+\paragraph{Language technology for aviation text.} Aviation NLP has concentrated on operational messages. NOTAMs have been processed with self-supervised language models for criticality prediction, entity recognition and structured translation \citep{arnold2022notam}, and recent work parses them with LLMs into structured, knowledge-grounded outputs \citep{liu2025knots,liu2026notamevolve}. LLM agents have also been used to explain and resolve air traffic conflicts in simulation \citep{andriuskevicius2024atc}. On the commercial side, $\tau$-bench includes an airline domain in which a tool-using agent must follow a written policy on booking, changes, cancellations and refunds while it talks with a simulated user \citep{yao2024taubench}. That policy was written by the benchmark's authors as a simplified version of real airline rules, the flight and reservation database is synthetic, and the agent is scored on the final database state. It tests whether an agent follows a known policy, not whether a system can read conditions out of real carrier documents. I did not find a public benchmark for extracting airline commercial conditions such as refund and change rules from carriers' own documents, and this paper starts on that gap, on the commercial side of aviation that passengers and travel agents deal with every day.
 
 \section{Data}\label{sec:data}
 
 \subsection{Sources and clauses}
 
-Of 27 documents collected \res{data/pilot_source_manifest.csv}, the labelling queue draws on 12 from 11 carriers: nine terms or conditions pages (Nok Air DD (two), Air Arabia G9, Malaysia Airlines MH, Qatar Airways QR, SpiceJet SG, Singapore Airlines SQ, Thai Airways TG, Oman Air WY), one fare-rule page (VietJet VZ), one policy bulletin (AirAsia AK) and one FAQ (Emirates EK). The other 15 are not in the benchmark: 7 fare circulars issued to the travel trade were excluded as non-public documents and are not listed in the release; 7 public pages (six IndiGo fee tabs and one Bangkok Airways page) need a headless browser to render and yielded no parsed text; one Emirates page refused automated access and no saved copy was made. Snapshot dates recorded in the manifest are 2026-02-22/23 (VZ, DD, WY, G9, AK, SG) and 2026-10-28 (SQ, MH, QR, EK, TG); conditions change over time, so every label refers to its snapshot.
+Of 27 documents collected \res{data/pilot_source_manifest.csv}, the labelling queue draws on 12 from 11 carriers. These are nine terms or conditions pages (Nok Air DD (two), Air Arabia G9, Malaysia Airlines MH, Qatar Airways QR, SpiceJet SG, Singapore Airlines SQ, Thai Airways TG, Oman Air WY), one fare-rule page (VietJet VZ), one policy bulletin (AirAsia AK) and one FAQ (Emirates EK). The other 15 are not in the benchmark. Seven fare circulars issued to the travel trade were excluded as non-public documents and are not listed in the release. Seven public pages (six IndiGo fee tabs and one Bangkok Airways page) need a headless browser to render and yielded no parsed text, and one Emirates page refused automated access and no saved copy was made. Snapshot dates recorded in the manifest are 2026-02-22/23 (VZ, DD, WY, G9, AK, SG) and 2026-10-28 (SQ, MH, QR, EK, TG). Conditions change over time, so every label refers to its snapshot.
 
-Documents were chunked and split into atomic clauses. Fare-rule pages are tables flattened to text (``Changes in Flight: Charge fee of change and difference in fare, if any''), so the splitter first mines recurring field labels from the corpus and splits only at those labels; other text is split at sentence and list boundaries. The labelling queue holds 250 clauses: 177 from terms pages, 53 from fare rules, 20 from policy bulletins. For analysis I group the six carriers whose pages present conditions as fee tables or fare-rule rows (VZ, DD, G9, AK, SG, QR) as \emph{fare rule} and the rest as \emph{policy text}.
+Documents were chunked and split into atomic clauses. Fare-rule pages are tables flattened to text (``Changes in Flight: Charge fee of change and difference in fare, if any''), so the splitter first mines recurring field labels from the corpus and splits only at those labels. Other text is split at sentence and list boundaries. The labelling queue holds 250 clauses, with 177 from the terms pages and the FAQ, 53 from the fare-rule page and 20 from the policy bulletin. For analysis I group the six carriers whose pages present conditions as fee tables or fare-rule rows (VZ, DD, G9, AK, SG, QR) as \emph{fare rule} and the rest as \emph{policy text}.
 
-\paragraph{Sampling.} The 250 queue clauses were drawn from a pool of 3,578 clauses in three ways (Table~\ref{tab:sources}). The first labelling round (62 clauses) covered the VietJet fare-rule page in full and 9 Nok Air clauses. Later rounds drew 181 clauses uniformly at random within each document, after removing fragments under 20 characters, failed splits over 700 characters, website chrome and exact duplicates. Because the random draw from the Singapore Airlines page returned only boilerplate, I added its 7 clauses that state a refund or cancellation rule by hand; this purposive addition is reported separately where it matters (Section~\ref{sec:retrieval}). Scoring removes near-duplicates (same normalised text, one contained in the other, or word overlap of at least 0.85), which mostly affects VietJet, whose fare-rule rows repeat across fare brands (46 labelled clauses, 24 scored). One document thus supplies 18\% of the scored clauses, which is why I also resample whole documents (Section~\ref{sec:robust}).
+\paragraph{Sampling.} The 250 queue clauses were drawn from a pool of 3,578 clauses in three ways (Table~\ref{tab:sources}). The first labelling round (62 clauses) covered the VietJet fare-rule page in full and 9 Nok Air clauses. Later rounds drew 181 clauses uniformly at random within each document, after removing fragments under 20 characters, failed splits over 700 characters, website chrome and exact duplicates. Because the random draw from the Singapore Airlines page returned only boilerplate, I added its 7 clauses that state a refund or cancellation rule by hand. This purposive addition is reported separately where it matters (Section~\ref{sec:retrieval}). Scoring removes near-duplicates (same normalised text, one contained in the other, or word overlap of at least 0.85), which mostly affects VietJet, whose fare-rule rows repeat across fare brands (46 labelled clauses, 24 scored). One document thus supplies 18\% of the scored clauses, which is why I also resample whole documents (Section~\ref{sec:robust}).
 
 \begin{table}[h]
 \centering
@@ -102,19 +104,19 @@ Oman Air WY & terms & 999 & 26 & 14 & 12 & 14 & random \\
 Total & & 3,578 & 250 & 166 & 84 & 132 & \\
 \bottomrule
 \end{tabular}
-\caption{Clauses per document: in the clause pool, in the labelling queue, labelled or skipped by annotator A, and scored after near-duplicate removal.}
+\caption{Clauses per document in the clause pool, in the labelling queue, labelled or skipped by annotator A, and scored after near-duplicate removal.}
 \label{tab:sources}
 \end{table}
 
 \subsection{Schema and annotation}
 
-Each clause gets either \emph{skip} (no rule stated: menus, contact details, fragments) or 12 fields: policy topic (refund, cancellation, reissue/change, no-show, go-show, waiver, other), action (allowed, conditional, not allowed, unknown), penalty type (free, fare difference only, mixed, fixed amount, percentage, forfeiture, tax only, unknown), penalty amount, currency, percentage lost, fare difference required, time window, before/after departure, tax refund rule, eligibility conditions and exceptions. The guide \res{docs/LABELING_GUIDE.md} is built on two rules: label only what the clause states, and an empty field is a correct answer when the clause is silent. Topic follows the passenger's transaction, not the words used, following the ATPCO split between Cat~31 (changes, including residual value) and Cat~33 (refunds).
+Each clause gets either \emph{skip} (no rule stated, as in menus, contact details and fragments) or 12 fields. These are policy topic (refund, cancellation, reissue/change, no-show, go-show, waiver, other), action (allowed, conditional, not allowed, unknown), penalty type (free, fare difference only, mixed, fixed amount, percentage, forfeiture, tax only, unknown), penalty amount, currency, percentage lost, fare difference required, time window, before/after departure, tax refund rule, eligibility conditions and exceptions. The guide \res{docs/LABELING_GUIDE.md} is built on two rules. Label only what the clause states, and an empty field is a correct answer when the clause is silent. Topic follows the passenger's transaction, not the words used, following the ATPCO split between Cat~31 (changes, including residual value) and Cat~33 (refunds).
 
-Annotator A (the author) labelled all 250 clauses in a web tool with guardrails (field locking, format normalisation, pre-save warnings): 166 labelled, 84 skipped. The first 62 queue positions were labelled with the rule baseline's guess pre-filled; the rest were labelled blind. Section~\ref{sec:agreement} measures what the pre-fill did. One guide amendment was made during the agreement study (2026-11-01: fixed fee plus percentage is \texttt{mixed}); it changed no existing gold label and was given to the second annotator in writing before they started.
+Annotator A (the author) labelled all 250 clauses in a web tool with guardrails (field locking, format normalisation, pre-save warnings), labelling 166 and skipping 84. The first 62 queue positions were labelled with the rule baseline's guess pre-filled, and the rest were labelled blind. Section~\ref{sec:agreement} measures what the pre-fill did. One guide amendment was made during the agreement study (on 2026-11-01, fixed fee plus percentage became \texttt{mixed}). It changed no existing gold label and was given to the second annotator in writing before they started.
 
 \subsection{Agreement}\label{sec:agreement}
 
-\paragraph{Inter-annotator.} A second annotator (B) labelled a stratified sample of 50 clauses (42 labelled by A, 8 skipped; seed fixed) in a spreadsheet, alone, without AI tools and with only the guide; B worked with a colleague's help. B never saw A's labels or any model output \res{results/v1c_iaa_summary_2026-11-01.md}. Table~\ref{tab:iaa} gives the agreement.
+\paragraph{Inter-annotator.} A second annotator (B) labelled a stratified sample of 50 clauses (42 labelled by A and 8 skipped, with a fixed seed) in a spreadsheet, with help from a colleague, without AI tools and with only the guide. B never saw A's labels or any model output \res{results/v1c_iaa_summary_2026-11-01.md}. Table~\ref{tab:iaa} gives the agreement, with Cohen's $\kappa$ \citep{cohen1960kappa}.
 
 \begin{table}[h]
 \centering
@@ -132,28 +134,28 @@ All fields, micro F1 & 0.52 & \\
 \label{tab:iaa}
 \end{table}
 
-Disagreements were systematic: B labelled fare-rule table cells as \texttt{other} rather than \texttt{reissue\_change}, used \texttt{unknown} where the guide leaves the penalty type empty, and labelled 5 clauses A skipped.
+Disagreements were systematic. B labelled fare-rule table cells as \texttt{other} rather than \texttt{reissue\_change}, used \texttt{unknown} where the guide leaves the penalty type empty, and labelled 5 clauses A skipped.
 
-\paragraph{Adjudication.} A and B resolved all 111 field disagreements (39 clauses) together, naming for each the guide rule that decided it \res{results/v1c_adjudication.json}. A's value was kept in 94, B's in 16, and a new value chosen once; no case was marked as a gap in the guide. Since most decisions went A's way, I read the adjudication as a consistency check on A and do not count it as independent evidence.
+\paragraph{Adjudication.} A and B resolved all 111 field disagreements (39 clauses) together, naming for each the guide rule that decided it \res{results/v1c_adjudication.json}. A's value was kept in 94, B's in 16, and a new value chosen once. No case was marked as a gap in the guide. Since most decisions went A's way, I read the adjudication as a consistency check on A and do not count it as independent evidence.
 
-\paragraph{Intra-annotator.} A relabelled 27 of their own records blind, after the consistency passes \res{results/v1c_self_relabel_summary_2026-11-02.md}. Ten of these had been seen during adjudication the same day; on the other 17, topic $\kappa$ is 0.82, action $\kappa$ 0.60 and field micro F1 0.80 (all 27: 0.88, 0.65, 0.84). A agrees with their own earlier labels much more than with B. The gap lies between two readings of the guide, and action is the least stable field for both annotators.
+\paragraph{Intra-annotator.} A relabelled 27 of their own records blind, after the consistency passes \res{results/v1c_self_relabel_summary_2026-11-02.md}. Ten of these had been seen during adjudication the same day. On the other 17, topic $\kappa$ is 0.82, action $\kappa$ 0.60 and field micro F1 0.80 (0.88, 0.65 and 0.84 on all 27). A agrees with their own earlier labels much more than with B. The gap lies between two readings of the guide, and action is the least stable field for both annotators.
 
-\paragraph{Pre-fill anchoring.} The 27 relabelled records are exactly the labelled records from the pre-filled part of the queue, so the blind relabel also measures anchoring. The rule baseline scores 47.9 F1 against the original (pre-filled) labels and 41.5 against the blind relabel (51.9 vs 43.1 on the 17 records not seen in adjudication), while the LLM systems move by up to 7 points in either direction with no consistent sign \res{results/v1c_self_relabel.json}. So pre-filling inflated the baseline on these records, and it did not help the LLM systems.
+\paragraph{Pre-fill anchoring.} The 27 relabelled records are every unique labelled record from the pre-filled part of the queue, whose VietJet rows repeat across fare brands, so the blind relabel also measures anchoring. The rule baseline scores 47.9 F1 against the original (pre-filled) labels and 41.5 against the blind relabel (51.9 vs 43.1 on the 17 records not seen in adjudication), while the LLM systems move by up to 7 points in either direction with no consistent sign \res{results/v1c_self_relabel.json}. So pre-filling inflated the baseline on these records, and it did not help the LLM systems.
 
 \subsection{Label provenance}\label{sec:provenance}
 
-After first entry, the gold went through consistency passes in which fixes were drafted with Claude's help and approved by A. Since Claude models are evaluated, I compared database snapshots taken before each pass \res{results/v1c_label_provenance_summary_2026-10-29.md}. 68 of 250 records changed after first entry; of the 132 scored records, 100 are untouched. Claude models score higher on touched records than untouched ones (Opus + guide 84.5 vs 67.6) while the rule baseline scores lower (43.0 vs 50.7). For this reason every main result is also reported on the untouched subset. The snapshots only record edits; advice given while a label was first entered leaves no trace, so a clean untouched subset cannot prove that no influence occurred.
+After first entry, the gold went through consistency passes in which fixes were drafted with Claude's help and approved by A. Since Claude models are evaluated, I compared database snapshots taken before each pass \res{results/v1c_label_provenance_summary_2026-10-29.md}. 68 of 250 records changed after first entry, and 100 of the 132 scored records are untouched. Claude models score higher on touched records than untouched ones (Opus + guide 84.5 vs 67.6) while the rule baseline scores lower (43.0 vs 50.7). For this reason every main result is also reported on the untouched subset. The snapshots only record edits. Advice given while a label was first entered leaves no trace, so a clean untouched subset cannot prove that no influence occurred.
 
 \section{Methods}\label{sec:methods}
 
 \paragraph{Rule baseline.} Keyword and pattern rules mapping clause text to topic, action, penalty type and numeric fields.
 
-\paragraph{LLM extraction.} One request per clause with the schema and the rule ``never guess; null when the clause does not state it''; every model gets the same prompt text for a given condition. Qwen2.5-7B-Instruct (the default \texttt{qwen2.5:7b} build in the Ollama library) runs locally on CPU through Ollama with JSON output mode, temperature 0 and a 4,096-token context. Claude Sonnet~5.5 (\texttt{claude-sonnet-5-5}) and Opus~5.5 (\texttt{claude-opus-5-5}) run through the Message Batches API at low effort, without constrained decoding. Replies are parsed as JSON and coerced to the schema (enumerations validated, numbers parsed); an unparseable reply counts as an empty prediction. Conditions:
+\paragraph{LLM extraction.} One request per clause with the schema and the rule ``never guess; null when the clause does not state it''. Every model gets the same prompt text for a given condition. Qwen2.5-7B-Instruct \citep{qwen2024qwen25} (the default \texttt{qwen2.5:7b} build in the Ollama library) runs locally on CPU through Ollama with JSON output mode, temperature 0 and a 4,096-token context. Claude Sonnet~5.5 (\texttt{claude-sonnet-5-5}) and Opus~5.5 (\texttt{claude-opus-5-5}) run through the Message Batches API at low effort, without constrained decoding. Replies are parsed as JSON and coerced to the schema (enumerations validated, numbers parsed), and an unparseable reply counts as an empty prediction. I use four prompt conditions.
 \begin{itemize}
-  \item \emph{plain}: clause text only;
-  \item \emph{+ cite}: the model must also return, for every non-null field, a verbatim quote from the clause. A local check normalises whitespace and case and keeps a value only if its quote occurs in the clause and, for number and text fields, the value occurs in the quote as a whole number or whole words (so 20 does not match ``120''); list items must occur in the clause. Other values are set to null (the \emph{gate}). The gate establishes textual traceability: every surviving value can be found in the clause. It does not check that the quote means what the value says (Section~\ref{sec:example}). The model's pre-gate values are stored, which makes the ablation in Section~\ref{sec:cite} possible;
-  \item \emph{+ ctx}: the parent chunk is shown as context, with values to be taken from the clause only;
-  \item \emph{+ guide}: a 22-line summary of the annotation guide \res{docs/prompt_guidelines.txt} is added to the prompt.
+  \item \emph{plain} gives the clause text only.
+  \item In \emph{+ cite}, the model must also return, for every non-null field, a verbatim quote from the clause. A local check normalises whitespace and case and keeps a value only if its quote occurs in the clause and, for number and text fields, the value occurs in the quote as a whole number or whole words (so 20 does not match ``120''). List items must occur in the clause. Other values are set to null (the \emph{gate}). The gate establishes textual traceability, meaning every surviving value can be found in the clause. It does not check that the quote means what the value says (Section~\ref{sec:example}). The model's pre-gate values are stored, which makes the ablation in Section~\ref{sec:cite} possible.
+  \item In \emph{+ ctx}, the parent chunk is shown as context, with values to be taken from the clause only.
+  \item In \emph{+ guide}, a 22-line summary of the annotation guide \res{docs/prompt_guidelines.txt} is added to the prompt.
 \end{itemize}
 Not every combination was run for every model (Table~\ref{tab:configs}), so comparisons between models use matched conditions only.
 
@@ -173,13 +175,13 @@ Opus 5.5 & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & plai
 \label{tab:configs}
 \end{table}
 
-\paragraph{Scoring.} For each field present in gold, a prediction is correct if it matches (categorical: exact; numbers: equal; text: token F1 $\geq 0.5$; time windows: equal durations). Two of these rules are lenient. Token overlap does not guarantee the same meaning for free-text conditions. And the gold time window records only the duration (the guide asks for it), so ``within 24 hours'' and ``at least 24 hours'' both match a gold value of 24 hours; the direction of a deadline is not scored (Section~\ref{sec:fields} checks it separately). Predictions on fields that are empty in gold count as false positives. I report micro precision, recall and F1 over all fields, on gold with near-duplicate clauses removed (132 records: 88 fare rule, 44 policy text). Confidence intervals are 95\% bootstrap intervals over records (1,000 resamples); differences between systems use a paired bootstrap (2,000 resamples), and I call a difference significant (marked \sig) when its interval excludes zero. Section~\ref{sec:robust} repeats the key comparisons resampling whole documents.
+\paragraph{Scoring.} For each field present in gold, a prediction is correct if it matches. Categorical fields must match exactly, numbers must be equal, text needs token F1 $\geq 0.5$, and time windows need equal durations. Two of these rules are lenient. Token overlap does not guarantee the same meaning for free-text conditions. And the gold time window records only the duration (the guide asks for it), so ``within 24 hours'' and ``at least 24 hours'' both match a gold value of 24 hours. The direction of a deadline is not scored (Section~\ref{sec:fields} checks it separately), and Section~\ref{sec:robust} repeats the key comparisons at other text-match thresholds. Predictions on fields that are empty in gold count as false positives. I report micro precision, recall and F1 over all fields, on gold with near-duplicate clauses removed (132 records, 88 fare rule and 44 policy text). Confidence intervals are 95\% bootstrap intervals over records (1,000 resamples) \citep{efron1994bootstrap}. Differences between systems use a paired bootstrap (2,000 resamples), and I call a difference significant (marked \sig) when its interval excludes zero. Section~\ref{sec:robust} repeats the key comparisons resampling whole documents.
 
 \section{Results}
 
 \subsection{Main results}
 
-Table~\ref{tab:main} gives micro F1 ($\times$100) against annotator A on the 132 scored records {\small[\path{results/v1c_*.json}, view \path{all_dedup}]}; the untouched column is from the provenance audit.
+Table~\ref{tab:main} gives micro F1 ($\times$100) against annotator A on the 132 scored records {\small[\path{results/v1c_*.json}, view \path{all_dedup}]}. The untouched column is from the provenance audit.
 
 \begin{table}[h]
 \centering
@@ -211,11 +213,11 @@ Opus 5.5 + cite + guide & 72.7 & 78.2 & \textbf{75.4} [71.1, 79.1] & 87.1 & 79.5
 \label{tab:main}
 \end{table}
 
-Paired differences (A's labels; full set / untouched): Opus over rules +17.1\sig{} / +11.8\sig{} [+5.1, +18.4]; Opus over Qwen +20.5\sig{} / +19.9\sig; Opus over Sonnet +2.1 / +0.4 (not significant); guidelines for Opus +6.8\sig{} / +5.2\sig.
+Paired differences on A's labels (full set / untouched) are +17.1\sig{} / +11.8\sig{} [+5.1, +18.4] for Opus over rules, +20.5\sig{} / +19.9\sig{} for Opus over Qwen, +2.1 / +0.4 (not significant) for Opus over Sonnet, and +6.8\sig{} / +5.2\sig{} for guidelines with Opus.
 
-Frontier models beat the rule baseline by a wide margin on A's labels, and the margin shrinks but remains significant on untouched labels; it does not hold against the second annotator's labels (Section~\ref{sec:annotator}). The 7B model is no better than rules with a plain prompt; the guide summary raises it to 52.5 on all records but not on untouched ones (48.8, below rules at 50.7), so I make no claim for it. Sonnet and Opus are not distinguishable.
+Frontier models beat the rule baseline by a wide margin on A's labels, and the margin shrinks but remains significant on untouched labels. It does not hold against the second annotator's labels (Section~\ref{sec:annotator}). The 7B model is no better than rules with a plain prompt. The guide summary raises it to 52.5 on all records but not on untouched ones (48.8, below rules at 50.7), so I make no claim for it. Sonnet and Opus are not distinguishable.
 
-\subsection{Citation: asking versus enforcing}\label{sec:cite}
+\subsection{Citations, asking versus enforcing}\label{sec:cite}
 
 ``+ cite'' bundles a prompt change (quote every value) and a filter (the gate). Each cited run stores the model's values before the gate, so I can score the same run with the gate off and split the effect exactly (Table~\ref{tab:ablation}) \res{results/v1c_error_analysis_summary_2026-11-02.md}.
 
@@ -236,9 +238,27 @@ Opus 5.5 + guide & \textbf{+2.8} [+0.4, +5.4] & +0.1 [+0.0, +0.3] \\
 \label{tab:ablation}
 \end{table}
 
-For the frontier models, the improvement comes from asking for evidence: precision rises (Opus 57.9 to 67.3) because the model asserts fewer values it cannot point to. The gate then removes little, mostly eligibility list items, and the right and wrong values it removes roughly cancel (Opus + cite + guide: 33 right, 29 wrong or spurious). For the 7B model, the prompt change is neutral and the gate does the damage: Qwen returned a citations object but left 159 of its 303 asserted values without a quote; a further 42 had a quote that did not contain the value, 10 were quoted in the wrong format, and only 6 quotes were absent from the clause. In other words, the 7B model fails the gate because it ignores the output instructions; it rarely invents a quote. Sonnet and Opus quote nearly every value; the values the gate removes for them (70 and 94) are mostly paraphrased eligibility items that do not occur word for word in their own quote.
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Plain} & \multicolumn{2}{c}{Cite, gate off} & \multicolumn{2}{c}{Cite} \\
+Model & P & R & P & R & P & R \\
+\midrule
+Qwen 7B & 52.1 & 39.9 & 54.2 & 37.4 & 49.0 & 17.3 \\
+Sonnet 5.5 & 57.5 & 70.9 & 72.2 & 64.2 & 72.6 & 63.3 \\
+Opus 5.5 & 57.9 & 75.7 & 67.1 & 72.1 & 67.3 & 72.3 \\
+Opus 5.5 + guide & 67.0 & 78.8 & 72.6 & 78.2 & 72.7 & 78.2 \\
+\bottomrule
+\end{tabular}
+\caption{Micro precision and recall behind Table~\ref{tab:ablation} ($\times$100, 132 records).}
+\label{tab:ablationpr}
+\end{table}
 
-\paragraph{Do accepted quotes support their values?} The gate only checks that a quote occurs in the clause. A judged a seeded sample of 46 values that passed it (24 from Opus + cite + guide, 22 from Sonnet + cite, drawn across all 12 fields) for whether the quote supports the value \res{results/v1c_audits.json}. 42 were judged supported, 4 partly supported and none unsupported (91.3\%, Wilson 95\% interval [79.7, 96.6]). Two of the partial cases are merely incomplete: a currency recorded as ``\$'' from the quote ``\$55'' instead of a currency code, and a tax refund rule that also lists seats, meals and baggage. In the other two, A judged the value itself doubtful although the quote is real: a penalty type left \texttt{unknown} where the clause states a fixed amount, and a denied check-in left \texttt{unknown} for before or after departure. For the 8 list items in the sample, the sheet showed the item against the whole clause rather than a separate quote. The sample is small and was judged by the primary annotator alone, so it is no substitute for an entailment test. Still, it suggests that for the frontier models a quote that passes the gate usually does support its value.
+For the frontier models, the improvement comes from asking for evidence. Precision rises (Opus 57.9 to 67.3) because the model asserts fewer values it cannot point to. Recall falls at the same time (Table~\ref{tab:ablationpr}) \res{results/v1c_sensitivity.json}. With the gate off, Sonnet's precision rises from 57.5 to 72.2 while its recall falls from 70.9 to 64.2, and Opus moves from 57.9 to 67.1 and from 75.7 to 72.1. The F1 gain is therefore a trade that favours precision, which suits a setting where a wrong value costs more than a missing one. The gate then removes almost nothing from their output, because Sonnet and Opus quote nearly every value \res{results/v1c_error_analysis.json}. For Opus + cite + guide it nulls 1 of 417 quoted values and drops 1 of 79 list items. For Sonnet + cite it nulls 8 of 326 values, of which 7 came without a quote. For the 7B model, the prompt change is neutral and the gate does the damage. Qwen returned a citations object but left 139 of its 231 single-valued fields without a quote. Only 4 more had a quote that did not contain the value, and only 2 quotes were absent from the clause. In other words, the 7B model fails the gate because it ignores the output instructions, and it rarely invents a quote. The gate removed 90 of its right values against 59 wrong or spurious ones.
+
+\paragraph{Do accepted quotes support their values?} The gate only checks that a quote occurs in the clause. A judged a seeded sample of 46 values that passed it (24 from Opus + cite + guide, 22 from Sonnet + cite, drawn across all 12 fields) for whether the quote supports the value \res{results/v1c_audits.json}. 42 were judged supported, 4 partly supported and none unsupported (91.3\%, Wilson 95\% interval [79.7, 96.6]; \citealp{wilson1927interval}). Two of the partial cases are merely incomplete. One is a currency recorded as ``\$'' from the quote ``\$55'' instead of a currency code, and the other a tax refund rule that also lists seats, meals and baggage. In the other two, A judged the value itself doubtful although the quote is real. One is a penalty type left \texttt{unknown} where the clause states a fixed amount, and the other a denied check-in left \texttt{unknown} for before or after departure. For the 8 list items in the sample, the sheet showed the item against the whole clause rather than a separate quote. The sample is small and was judged by the primary annotator alone, so it is no substitute for an entailment test. Still, it suggests that for the frontier models a quote that passes the gate usually does support its value.
 
 \paragraph{Run-to-run variance.} Table~\ref{tab:ablation} uses one run per condition. To check that the prompt effect is larger than run-to-run noise, I repeated the four plain and cited Claude conditions twice more with identical settings, giving three runs each \res{results/v1c_variance.json}. Table~\ref{tab:variance} gives micro F1 as mean, standard deviation and range over the three runs.
 
@@ -261,11 +281,11 @@ Gate effect, per run & +0.1 [$-0.3$, +0.4] & +0.2 [+0.0, +0.3] \\
 \label{tab:variance}
 \end{table}
 
-Every pairing of a cited run (gate off) with a plain run is positive for both models. The nine pairings reuse three runs per condition, so they show the spread of the effect rather than nine independent replications. The size of the effect varies with the runs paired: the single-run estimates in Table~\ref{tab:ablation} (+4.4 for Sonnet, +3.9 for Opus) lie within these ranges, and the three-run means are the better estimates. The gate effect stays within half a point in every run. Plain runs vary more than cited runs (sd 1.1 to 1.4 against 0.2 to 0.5).
+Every pairing of a cited run (gate off) with a plain run is positive for both models. The nine pairings reuse three runs per condition, so they show the spread of the effect rather than nine independent replications. The size of the effect varies with the runs paired. The single-run estimates in Table~\ref{tab:ablation} (+4.4 for Sonnet, +3.9 for Opus) lie within these ranges, and the three-run means are the better estimates. The gate effect stays within half a point in every run. Plain runs vary more than cited runs (sd 1.1 to 1.4 against 0.2 to 0.5).
 
 \subsection{Dependence on the annotator}\label{sec:annotator}
 
-I rescored all systems on the 42 clauses both annotators labelled, against A, against B and against the adjudicated labels (Table~\ref{tab:annotator}) {\small[\path{results/v1c_iaa_summary_2026-11-01.md}; \path{results/v1c_error_analysis_summary_2026-11-02.md}, section 3]}.
+I rescored all systems on the 42 clauses both annotators labelled, against A, against B and against the adjudicated labels (Table~\ref{tab:annotator}) {\small[\path{results/v1c_iaa_summary_2026-11-01.md}, \path{results/v1c_error_analysis_summary_2026-11-02.md}, section 3]}.
 
 \begin{table}[h]
 \centering
@@ -282,15 +302,15 @@ Opus + cite + guide $-$ rules & +25.5\sig & +7.7 & +27.0\sig \\
 Opus $-$ Qwen 7B & +20.4\sig & +9.5\sig & +21.5\sig \\
 \bottomrule
 \end{tabular}
-\caption{Each claim rescored against each label set on the 42 doubly labelled clauses (F1 $\times$100; \sig{} significant).}
+\caption{Each claim rescored against each label set on the 42 doubly labelled clauses (F1 $\times$100, \sig{} significant).}
 \label{tab:annotator}
 \end{table}
 
-The citation findings hold against every label set. The advantage of frontier models over rules does not hold against B alone: against B, no LLM condition is significantly better than rules. Models agree with A (0.70 to 0.76 F1) more than B does (0.52). This is consistent with the provenance audit and with B applying some guide rules differently (Section~\ref{sec:agreement}). The LLM-over-rules result thus depends on whose labels are used; the citation result does not.
+The citation findings hold against every label set. The advantage of frontier models over rules does not hold against B alone. Against B, no LLM condition is significantly better than rules. Models agree with A (0.70 to 0.76 F1) more than B does (0.52). This is consistent with the provenance audit and with B applying some guide rules differently (Section~\ref{sec:agreement}). The LLM-over-rules result thus depends on whose labels are used, while the citation result does not.
 
 \subsection{What the micro F1 measures}\label{sec:fields}
 
-Topic and action are filled in every scored record, so they make up 264 of the 444 gold values and dominate micro F1. The monetary fields are rare: 4 penalty amounts, 4 currencies and 1 percentage (Table~\ref{tab:fields}) \res{results/v1c_robustness.json}. Their scores rest on so few cases that I draw no conclusion from them, and the benchmark does not yet test the financial details that motivated it. I add three summaries fixed before computing them: macro F1 over the seven fields with at least 10 gold values; micro F1 over the ten value fields (everything except topic and action); and whole-record accuracy, the share of records with all 12 fields right and nothing spurious.
+Topic and action are filled in every scored record, so they make up 264 of the 444 gold values and dominate micro F1. The monetary fields are rare, with 4 penalty amounts, 4 currencies and 1 percentage (Table~\ref{tab:fields}) \res{results/v1c_robustness.json}. Their scores rest on so few cases that I draw no conclusion from them, and the benchmark does not yet test the financial details that motivated it. I add three summaries fixed before computing them. These are macro F1 over the seven fields with at least 10 gold values, micro F1 over the ten value fields (everything except topic and action), and whole-record accuracy, the share of records with all 12 fields right and nothing spurious.
 
 \begin{table}[h]
 \centering
@@ -323,13 +343,13 @@ Whole-record accuracy & 132 & 9.1 & 6.1 & 12.1 & 12.1 & 33.3 \\
 \label{tab:fields}
 \end{table}
 
-Opus + cite + guide stays best on every summary, but the summaries show how much the headline hides. The rule baseline's micro F1 of 48.6 comes mostly from topic and action: on the value fields it scores 21.8, below the 7B model (46.5). The best system gets all 12 fields of a record right a third of the time. Free-text eligibility conditions, the largest value field, reach at most 53.4 for any system.
+Opus + cite + guide stays best on every summary, but the summaries show how much the headline hides. The rule baseline's micro F1 of 48.6 comes mostly from topic and action. On the value fields it scores 21.8, below the 7B model (46.5). The best system gets all 12 fields of a record right a third of the time. Free-text eligibility conditions, the largest value field, reach at most 53.4 for any system.
 
-\paragraph{Direction of deadlines.} The scorer matches time windows on duration only. To see what this hides, A labelled the direction of each of the 19 gold time windows (12 at least a period before the event, 5 within a period, 2 ranges) and the event it is measured from \res{results/v1c_audits.json}. I read the direction of every predicted window that matched on duration with a fixed keyword rule (``within'' or ``less than'' versus ``at least'', ``up to'' or ``minimum''; a window with none of these states no direction). Every Claude condition matches 18 durations and keeps the direction in 16, with no reversals: the models copy the clause's own qualifier. Plain Qwen matches 16 durations but states a direction in only 1, and in 13 it drops a qualifier the clause has, so ``No modifications are permitted within 8 hours of the scheduled flight departure'' becomes ``8 hours before departure''. The cited Qwen conditions behave the same way (at most 3 directions kept, out of 10 to 12 matches). The duration-only scorer credits all of these, so on this field it overstates the 7B model.
+\paragraph{Direction of deadlines.} The scorer matches time windows on duration only. To see what this hides, A labelled the direction of each of the 19 gold time windows (12 at least a period before the event, 5 within a period, 2 ranges) and the event it is measured from \res{results/v1c_audits.json}. I read the direction of every predicted window that matched on duration with a fixed keyword rule (``within'' or ``less than'' versus ``at least'', ``up to'' or ``minimum'', and a window with none of these states no direction). Every Claude condition matches 18 durations and keeps the direction in 16, with no reversals, because the models copy the clause's own qualifier. Plain Qwen matches 16 durations but states a direction in only 1, and in 13 it drops a qualifier the clause has, so ``No modifications are permitted within 8 hours of the scheduled flight departure'' becomes ``8 hours before departure''. The cited Qwen conditions behave the same way (at most 3 directions kept, out of 10 to 12 matches). The duration-only scorer credits all of these, so on this field it overstates the 7B model.
 
 \subsection{Clauses without a rule}\label{sec:norule}
 
-The scores so far use only the clauses A labelled. A deployed extractor also sees the 84 clauses A skipped as stating no rule, where every extracted value is wrong. I ran every LLM condition on these clauses with the same prompts and settings and scored all clauses together: 132 with a rule and 75 without, after removing near-duplicates \res{results/v1c_rule_detection.json}. A system \emph{predicts a rule} when it fills any field; I fixed this definition before the runs.
+The scores so far use only the clauses A labelled. A deployed extractor also sees the 84 clauses A skipped as stating no rule, where every extracted value is wrong. I ran every LLM condition on these clauses with the same prompts and settings and scored all clauses together, 132 with a rule and 75 without, after removing near-duplicates \res{results/v1c_rule_detection.json}. A system \emph{predicts a rule} when it fills any field, and I fixed this definition before the runs.
 
 \begin{table}[h]
 \centering
@@ -355,11 +375,11 @@ Opus 5.5 + cite + ctx & 83.8 & 32.0 & 71 & 70.5 & 65.4 [57.9, 71.2] \\
 Opus 5.5 + cite + guide & 79.0 & 6.7 & 149 & 75.4 & 64.9 [55.5, 72.7] \\
 \bottomrule
 \end{tabular}
-\caption{Rule detection and field F1 including the clauses without a rule ($\times$100; 132 clauses with a rule, 75 without). Specificity is the share of no-rule clauses left empty.}
+\caption{Rule detection and field F1 including the clauses without a rule ($\times$100, 132 clauses with a rule and 75 without). Specificity is the share of no-rule clauses left empty.}
 \label{tab:norule}
 \end{table}
 
-Three results stand out (Table~\ref{tab:norule}). First, asking for quotes makes the models leave no-rule clauses empty more often (Sonnet from 32\% to 57\%, Opus from 15\% to 27\%), which is consistent with the precision gain in Section~\ref{sec:cite}. Second, the guide condition does the opposite: with it, Opus fills a field on 93 to 96\% of no-rule clauses, and over all clauses the best system on rule clauses (75.4) falls to 64.9, level with Sonnet + cite + ctx (66.4) and Opus + cite + ctx (65.4). Most of these values are topic \texttt{other} with action \texttt{unknown} (59 of the 84 clauses for Opus + cite + guide), which reads as ``nothing here'' in schema terms. Counting that pattern as no rule, a definition I chose after seeing the outputs, raises the guide-prompted specificity to 39\% (Opus + guide) and 73\% (Opus + cite + guide). Either way, the ranking of the best systems depends on whether clauses without a rule are scored, and the gain from the guide summary is partly a cost on those clauses. Third, Qwen leaves no-rule clauses empty far more often than any Claude condition (68 to 89\%), but this looks like general caution, because it also leaves many rule clauses empty (rule recall 60.6 to 81.1, against at least 94.7 for Claude), and over all clauses it stays below every Claude condition.
+Three results stand out (Table~\ref{tab:norule}). First, asking for quotes makes the models leave no-rule clauses empty more often (Sonnet from 32\% to 57\%, Opus from 15\% to 27\%), which is consistent with the precision gain in Section~\ref{sec:cite}. Second, the guide condition does the opposite. With it, Opus fills a field on 93 to 96\% of no-rule clauses, and over all clauses the best system on rule clauses (75.4) falls to 64.9, level with Sonnet + cite + ctx (66.4) and Opus + cite + ctx (65.4). Most of these answers are topic \texttt{other} with action \texttt{unknown} and nothing else (50 of the 75 clauses for Opus + cite + guide), which reads as ``nothing here'' in schema terms. Counting that pattern as no rule, a definition I chose after seeing the outputs, raises the guide-prompted specificity to 39\% (Opus + guide) and 73\% (Opus + cite + guide). Either way, the ranking of the best systems depends on whether clauses without a rule are scored, and the gain from the guide summary is partly a cost on those clauses. Third, Qwen leaves no-rule clauses empty far more often than any Claude condition (68 to 89\%), but this looks like general caution, because it also leaves many rule clauses empty (rule recall 60.6 to 81.1, against at least 94.7 for Claude), and over all clauses it stays below every Claude condition.
 
 \subsection{Document-level robustness}\label{sec:robust}
 
@@ -371,7 +391,7 @@ The 132 scored clauses come from 12 documents, and clauses of one document share
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrlll}
 \toprule
-Claim & $\Delta$ & Document CI & Leave one out & Untouched: $\Delta$ [document CI] \\
+Claim & $\Delta$ & Document CI & Leave one out & Untouched $\Delta$ [document CI] \\
 \midrule
 Citation prompt, Sonnet & +4.4 & [+1.9, +6.9]\sig & [+3.5, +5.0] & +4.1 [+1.0, +7.6]\sig \\
 Citation prompt, Opus & +3.9 & [+0.8, +6.3]\sig & [+2.9, +4.5] & +3.7 [+0.6, +6.9]\sig \\
@@ -390,17 +410,19 @@ Opus $-$ Qwen 7B & +20.5 & [+13.5, +31.0]\sig & [+18.9, +23.0] & +19.9 [+9.0, +3
 
 Document-level intervals are wider, as expected, but every claim keeps its sign and significance. The citation-prompt effect for Opus + guide is borderline on all records (lower bound +0.04) and clear on untouched records. No single document drives any of the effects. This only deals with dependence within documents. With 12 documents from 11 carriers I cannot say how the results carry over to other airlines, and all of these comparisons are against annotator A.
 
+\paragraph{Text-match threshold.} Free-text fields count as correct at a token F1 of at least 0.5, which is an arbitrary cut. I rescored every system at 0.3 and 0.7 \res{results/v1c_sensitivity.json}. No claim in Table~\ref{tab:robust} changes direction or its verdict on significance. At the three cuts the citation-prompt effect is +4.8, +4.4 and +5.3 for Sonnet and +4.0, +3.9 and +4.1 for Opus, the gate costs Qwen 17.9, 18.6 and 19.4 points, and Opus + cite + guide remains the best system on rule clauses.
+
 \subsection{Error analysis}
 
-For the best system (Opus + cite + guide) \res{results/v1c_error_analysis.json}:
+The main errors of the best system (Opus + cite + guide) are the following \res{results/v1c_error_analysis.json}.
 \begin{enumerate}
-  \item \textbf{Permission with a condition read as ``unknown''} (17 of 26 action errors, mostly policy text). Clauses that state a fee without saying the change is allowed (``Passenger must pay service fee THB 225 per passenger'') are \texttt{conditional} in the guide; the model treats them as not stating permission. Action is also the least reliable field for humans (intra $\kappa$ 0.60, inter 0.44).
+  \item \textbf{Permission with a condition read as ``unknown''} (17 of 26 action errors, mostly policy text). Clauses that state a fee without saying the change is allowed (``Passenger must pay service fee THB 225 per passenger'') are \texttt{conditional} in the guide, but the model treats them as not stating permission. Action is also the least reliable field for humans (intra $\kappa$ 0.60, inter 0.44).
   \item \textbf{Values the clause does not state.} Before/after departure is filled when gold is empty 18 times, time window 9, currency 8, often from amounts in fee tables that are not penalties (e.g.\ a paid refund add-on).
   \item \textbf{Change versus other.} Name-change fees and upgrade terms that mention change fees are labelled \texttt{other} (5).
-  \item \textbf{Eligibility conditions.} Free-text lists are the noisiest field to score (16 wrong, 15 missed) and the one the gate removes most.
+  \item \textbf{Eligibility conditions.} Free-text lists are the noisiest field to score (16 wrong, 15 missed).
 \end{enumerate}
 
-\paragraph{A worked example.}\label{sec:example} Figure~\ref{fig:pipeline} shows the pipeline, and Table~\ref{tab:example} one clause from the benchmark as Opus + cite processed it. Every quote occurs in the clause, so the gate keeps every value. Four of the five values are right. The fifth restates the whole rule as an eligibility condition; it is quoted verbatim and passes the gate, but the gold leaves the field empty, so it is scored as spurious. The time window shows the leniency of the scorer: the prediction says ``at least 24 hours'', the gold records 24 hours, and the match ignores the direction.
+\paragraph{A worked example.}\label{sec:example} Figure~\ref{fig:pipeline} shows the pipeline, and Table~\ref{tab:example} one clause from the benchmark as Opus + cite processed it. Every quote occurs in the clause, so the gate keeps every value. Four of the five values are right. The fifth restates the whole rule as an eligibility condition. It is quoted verbatim and passes the gate, but the gold leaves the field empty, so it is scored as spurious. The time window shows the leniency of the scorer. The prediction says ``at least 24 hours'', the gold records 24 hours, and the match ignores the direction.
 
 \begin{figure}[h]
 \centering
@@ -439,15 +461,15 @@ Time window & 24 hours & ``at least 24 hours prior to the original departure tim
 Eligibility & (empty) & ``The flight change must be made at least 24 hours prior to the original departure time'' & spurious \\
 \bottomrule
 \end{tabular}
-\caption{One clause, Opus + cite. The gate keeps all five values; one is wrong.}
+\caption{One clause, Opus + cite. The gate keeps all five values, and one is wrong.}
 \label{tab:example}
 \end{table}
 
 \subsection{Retrieval before extraction}\label{sec:retrieval}
 
-All results above give the system the clause that holds the answer. A deployed system must first find it. I built one query per document and topic for which annotator A labelled at least one clause with that topic (23 queries, 83 known-relevant clauses; topic \texttt{other} has no query). Each topic has one fixed query wording, written before any result was seen (e.g.\ ``Can the flight or travel date be changed, and what change fee applies?''). Within each document I rank either all its clauses (3,179 after removing exact duplicates) or the passages they were split from (575 chunks; a clause counts as found when its chunk is retrieved, as in a retrieve-then-extract pipeline), with BM25, a dense encoder (\texttt{bge-small-en-v1.5}) and their reciprocal-rank fusion \res{results/v1c_retrieval.json}.
+All results above give the system the clause that holds the answer. A deployed system must first find it. I built one query per document and topic for which annotator A labelled at least one clause with that topic (23 queries and 83 known-relevant clauses, with no query for topic \texttt{other}). Each topic has one fixed query wording, written before any result was seen (e.g.\ ``Can the flight or travel date be changed, and what change fee applies?''). Within each document I rank either all its clauses (3,179 after removing exact duplicates) or the passages they were split from (575 chunks, where a clause counts as found when its chunk is retrieved, as in a retrieve-then-extract pipeline), with BM25 \citep{robertson2009bm25}, a dense encoder (\texttt{bge-small-en-v1.5}; \citealp{xiao2024cpack}) and their reciprocal-rank fusion \citep{cormack2009rrf} \res{results/v1c_retrieval.json}.
 
-Only 7\% of the clause pool was sampled for labelling, so precision cannot be measured: an unlabelled retrieved clause may or may not be relevant. I report recall of the known-relevant clauses; because the labelled clauses were sampled uniformly within each document (apart from the first 62 queue positions and 7 purposive Singapore Airlines clauses), this estimates recall over all relevant clauses, and I check it on the uniformly sampled clauses alone. A random ordering gives the floor.
+Only 7\% of the clause pool was sampled for labelling, so precision cannot be measured. An unlabelled retrieved clause may or may not be relevant. I report recall of the known-relevant clauses. Because the labelled clauses were sampled uniformly within each document (apart from the first 62 queue positions and 7 purposive Singapore Airlines clauses), this estimates recall over all relevant clauses, and I check it on the uniformly sampled clauses alone. A random ordering gives the floor.
 
 \begin{table}[h]
 \centering
@@ -468,44 +490,46 @@ Chunk & 1 & 11.2 & 21.7 & 19.3 & 24.1 \\
 \label{tab:retrieval}
 \end{table}
 
-Retrieval loses many relevant clauses (Table~\ref{tab:retrieval}). The intervals are wide (clause hybrid at $k=10$: 43.4 [27.9, 58.8]; chunk BM25 at $k=5$: 65.1 [44.2, 79.7]) and do not separate the three retrievers. Two kinds of clause are hard to find. Many relevant clauses are fragments of a longer rule (``the payment according to this channel dues immediately at change\ldots''), which share few words with any query; retrieving chunks instead of clauses helps them. And long documents bury them: in the longest (1,161 clauses), four of its five relevant clauses are not in the hybrid clause ranking's top 50, and in the second longest (945) both relevant clauses rank below 35. On the uniformly sampled clauses alone, recall is lower in every cell of Table~\ref{tab:retrieval}, by up to 18 points (chunk BM25 at $k=5$: 53.4), so the v1 and purposive records were easier to find than a typical clause. Even with the best retriever, 30\% of queries have none of their relevant clauses in the top five chunks. Among retrieved clauses that A had judged, 64 to 100\% were relevant at $k \leq 10$, but most retrieved clauses were never judged.
+Retrieval loses many relevant clauses (Table~\ref{tab:retrieval}). The intervals are wide (43.4 [27.9, 58.8] for clause hybrid at $k=10$ and 65.1 [44.2, 79.7] for chunk BM25 at $k=5$) and do not separate the three retrievers. Two kinds of clause are hard to find. Many relevant clauses are fragments of a longer rule (``the payment according to this channel dues immediately at change\ldots''), which share few words with any query, and retrieving chunks instead of clauses helps them. And long documents bury them. In the longest (1,161 clauses), four of its five relevant clauses are not in the hybrid clause ranking's top 50, and in the second longest (945) both relevant clauses rank below 35. On the uniformly sampled clauses alone, recall is lower in every cell of Table~\ref{tab:retrieval}, by up to 18 points (53.4 for chunk BM25 at $k=5$), so the v1 and purposive records were easier to find than a typical clause. Even with the best retriever, 30\% of queries have none of their relevant clauses in the top five chunks. Among retrieved clauses that A had judged, 64 to 100\% were relevant at $k \leq 10$, but most retrieved clauses were never judged.
 
-End to end, an extraction counts only if its clause was retrieved. Given the right clause, Opus + cite + guide recovers 78.8\% of the gold field values of these 83 clauses (rules: 42.1\%). Behind a retriever it recovers 30.5 to 37.0\% with ten clauses and 45.3 to 51.4\% with five chunks, depending on the retriever. Retrieval costs 27 to 48 points of field recall, comparable to the 37-point gap between the rule baseline and the best LLM given the right clause.
+End to end, an extraction counts only if its clause was retrieved. Given the right clause, Opus + cite + guide recovers 78.8\% of the gold field values of these 83 clauses (42.1\% for the rules). Behind a retriever it recovers 30.5 to 37.0\% with ten clauses and 45.3 to 51.4\% with five chunks, depending on the retriever. Retrieval costs 27 to 48 points of field recall, comparable to the 37-point gap between the rule baseline and the best LLM given the right clause.
 
 \section{Discussion}
 
-\paragraph{Ask for evidence, but check the format before enforcing it.} For capable models, a citation request is a cheap precision gain, and it also makes them leave clauses without a rule empty more often. A verbatim gate then adds traceability at almost no cost: every surviving value can be found in the clause. It does not add correctness, since a real quote can sit next to a wrong value (Table~\ref{tab:example}); an automatic check that a quote entails its value would need a semantic test that I did not build, and my manual audit (42 of 46 accepted values supported) covers only a small sample. For the 7B model the gate deletes most of the output, but the cause is the output format: half of its values come without any quote. The lesson is about enforcement: a gate that demands a format the model does not produce deletes correct values along with wrong ones. It says little about whether small models can extract with evidence. Constrained decoding, re-asking for a missing quote, or flagging instead of deleting might avoid the collapse; I did not test them.
+\paragraph{Ask for evidence, but check the format before enforcing it.} For capable models, a citation request is a cheap precision gain, and it also makes them leave clauses without a rule empty more often. A verbatim gate then adds traceability at almost no cost, since every surviving value can be found in the clause. It does not add correctness, since a real quote can sit next to a wrong value (Table~\ref{tab:example}). An automatic check that a quote entails its value would need a semantic test that I did not build, and my manual audit (42 of 46 accepted values supported) covers only a small sample. For the 7B model the gate deletes nearly half of the output, but the cause is the output format, as most of its single-valued fields come without any quote. The lesson is about enforcement. A gate that demands a format the model does not produce deletes correct values along with wrong ones. It says little about whether small models can extract with evidence. Constrained decoding \citep{geng2025jsonschemabench}, re-asking for a missing quote (a repair step of the kind \citealp{tam2024speak} use for parsing errors), or flagging instead of deleting might avoid the collapse, but I did not test them.
 
 \paragraph{Score the whole task.} The best configuration on clauses known to state a rule (Opus + cite + guide) loses its lead once clauses without a rule are scored, because the guide summary makes the model fill fields on almost every clause. Benchmarks of this kind should score rule detection and extraction together, or a system can look best by never abstaining.
 
-\paragraph{Agreement is the bottleneck.} Moderate human agreement (topic $\kappa = 0.51$) caps what any system score means. The disagreements cluster in a few guide decisions: how to treat fare-table cells, whether an unstated penalty type is \texttt{unknown} or empty, and when a stated fee makes an action \texttt{conditional}. Those are the guide changes to make before scaling the dataset.
+\paragraph{Agreement is the bottleneck.} Moderate human agreement (topic $\kappa = 0.51$, in the 0.41--0.60 band that \citet{landis1977kappa} call moderate) caps what any system score means. The disagreements cluster in a few guide decisions, namely how to treat fare-table cells, whether an unstated penalty type is \texttt{unknown} or empty, and when a stated fee makes an action \texttt{conditional}. Those are the guide changes to make before scaling the dataset.
 
 \section{Limitations}
 
 \begin{itemize}
-  \item Small scale: 132 scored records from 12 documents and 11 carriers, English only. Confidence intervals are wide, and several differences (Opus vs Sonnet, ctx and guide combinations on the 42-record subset) are not resolved.
+  \item The scale is small, with 132 scored records from 12 documents and 11 carriers, English only. Confidence intervals are wide, and several differences (Opus vs Sonnet, ctx and guide combinations on the 42-record subset) are not resolved.
   \item Most labels come from one annotator, the author. The second annotation covers only 50 clauses and was made with a colleague's help, and adjudication mostly kept the author's values. No annotator was a fare-rules specialist, and the guide was amended once during the agreement study.
   \item Some gold labels were revised in passes drafted with help from Claude, one of the evaluated model families. I report untouched-label results, but the audit cannot detect influence at first entry.
+  \item Both frontier models are Claude models from one provider, the same family that helped revise those labels. Whether asking for quotes helps other model families is untested. The Claude models also ran at low reasoning effort, and the effect may differ at higher effort.
+  \item I test many paired differences without correcting for multiple comparisons, and the document-level interval for one claim starts at +0.04. With only 12 documents, a cluster bootstrap can itself give intervals that are too narrow.
   \item The schema's monetary fields are almost untested (4 amounts, 4 currencies, 1 percentage), and tiered penalties and refund payout options, which the guide describes, are not scored.
-  \item The scorer ignores the direction of a deadline (``within'' versus ``at least''); the separate check in Section~\ref{sec:fields} shows this mainly flatters the 7B model. Token overlap of at least 0.5 can accept a free-text condition with a different meaning. The gate checks textual traceability only; the manual audit of accepted quotes covers 46 values from two systems, judged by the primary annotator alone.
+  \item The scorer ignores the direction of a deadline (``within'' versus ``at least''), and the separate check in Section~\ref{sec:fields} shows this mainly flatters the 7B model. Token overlap of at least 0.5 can accept a free-text condition with a different meaning. The gate checks textual traceability only, and the manual audit of accepted quotes covers 46 values from two systems, judged by the primary annotator alone.
   \item Only the plain and cited Claude conditions were run three times (Section~\ref{sec:cite}). Every other condition, including all Qwen runs and the guide and context variants, was run once. No variation of prompt wording was tested, and not all conditions were run for every model (Table~\ref{tab:configs}).
-  \item Retrieval is evaluated only for recall, with 23 queries and one fixed wording per topic, on labels that cover 7\% of each document; precision and answer quality after retrieval are not measured.
-  \item Clause segmentation is fixed and imperfect; some clauses are fragments of tables.
+  \item Retrieval is evaluated only for recall, with 23 queries and one fixed wording per topic, on labels that cover 7\% of each document. Precision and answer quality after retrieval are not measured.
+  \item Clause segmentation is fixed and imperfect, and some clauses are fragments of tables.
 \end{itemize}
 
 \section{Conclusion}
 
-On a pilot benchmark of airline refund and change conditions, asking frontier models to quote their evidence improves extraction by three to five F1 points, and the gain holds against both annotators, under document-level resampling and across repeated runs. Enforcing verbatim quotes costs those models nothing measurable and breaks a 7B model that does not supply quotes in the required format. Other conclusions are weaker: frontier models beat rules against the primary annotator's labels but not the second annotator's, the headline score is dominated by two classification fields, the best configuration loses its lead when clauses without a rule are scored, and behind a retriever the best extractor loses a third to more than half of its recall. The next step is an evaluation set labelled independently of the author, drawn from more carriers and richer in monetary conditions. The data, guide, agreement study, predictions, retriever rankings and scripts are released to support it.
+On a pilot benchmark of airline refund and change conditions, asking the two frontier models tested to quote their evidence improves extraction by three to five F1 points, mainly through precision, and the gain holds against both annotators, under document-level resampling and across repeated runs. Enforcing verbatim quotes costs those models nothing measurable and breaks a 7B model that does not supply quotes in the required format. Other conclusions are weaker. Frontier models beat rules against the primary annotator's labels but not the second annotator's, the headline score is dominated by two classification fields, the best configuration loses its lead when clauses without a rule are scored, and behind a retriever the best extractor loses a third to more than half of its recall. The next step is an evaluation set labelled independently of the author, drawn from more carriers and richer in monetary conditions. The data, guide, agreement study, predictions, retriever rankings and scripts are released to support it.
 
 \section*{Reproducibility}
 
-Code and data: \url{https://github.com/IhsanKabir/policy-extraction-rag}. The \texttt{release/} folder holds the clauses, all label sets (including the pre-fix snapshots used by the provenance audit), the samples, every system's predictions, the retriever rankings and the two manual audits. \texttt{python scripts/reproduce.py} rebuilds the working files from it alone, reruns the scorer and every analysis script on the saved predictions, and checks every results file against the committed one; bootstrap seeds are fixed, so the check is exact. This reproduces the metrics, not the model outputs: rerunning inference uses \texttt{extractors/} with the same prompts and settings, but hosted models can change behind a fixed name, so new outputs may differ. \texttt{scripts/regate\_check.py} re-applies the citation gate to every stored model reply and confirms the stored predictions. Dependency versions are pinned in \texttt{requirements-paper.txt}. All Claude runs together cost USD 11.28 through the Message Batches API (5.01 for the main runs, 4.18 for the repeats, 2.09 for the clauses without a rule).
+Code and data are at \url{https://github.com/IhsanKabir/policy-extraction-rag}. The \texttt{release/} folder holds the clauses, all label sets (including the pre-fix snapshots used by the provenance audit), the samples, every system's predictions, the retriever rankings and the two manual audits. \texttt{python scripts/reproduce.py} rebuilds the working files from it alone, reruns the scorer and every analysis script on the saved predictions, and checks every results file against the committed one. Bootstrap seeds are fixed, so the check is exact. This reproduces the metrics, not the model outputs. Rerunning inference uses \texttt{extractors/} with the same prompts and settings, but hosted models can change behind a fixed name, so new outputs may differ. \texttt{scripts/regate\_check.py} re-applies the citation gate to every stored model reply and confirms the stored predictions. Dependency versions are pinned in \texttt{requirements-paper.txt}. All Claude runs together cost USD 11.28 through the Message Batches API (5.01 for the main runs, 4.18 for the repeats, 2.09 for the clauses without a rule).
 
-\paragraph{Data statement.} The clauses come from pages airlines publish so that passengers can read the conditions before buying. Copyright in the text remains with the carriers. I release the labels, source URLs, snapshot dates and clause text for research use, with attribution, and will remove any carrier's text on request. Code is released under MIT and the annotations under CC BY 4.0; the clause text is not covered by either licence.
+\paragraph{Data statement.} The clauses come from pages airlines publish so that passengers can read the conditions before buying. Copyright in the text remains with the carriers. I release the labels, source URLs, snapshot dates and clause text for research use, with attribution, and will remove any carrier's text on request. Code is released under MIT and the annotations under CC BY 4.0, and the clause text is not covered by either licence.
 
 \paragraph{Use of AI assistance.} Claude (Anthropic) was used to write analysis code, to draft consistency fixes to the gold labels that the annotator then approved or rejected (Section~\ref{sec:provenance}), and to draft this paper. All labels were made or approved by human annotators, the second annotation and adjudication used no AI tools, and every reported number comes from committed scripts.
 
-\begin{thebibliography}{10}
+\begin{thebibliography}{30}
 \providecommand{\natexlab}[1]{#1}
 
 \bibitem[Andriu{\v{s}}kevi{\v{c}}ius and Sun(2024)]{andriuskevicius2024atc}
@@ -518,20 +542,70 @@ A.~Arnold, F.~Ernez, C.~Kobus, and M.-C. Martin.
 \newblock Knowledge extraction from aeronautical messages ({NOTAMs}) with self-supervised language models for aircraft pilots.
 \newblock In \emph{Proceedings of NAACL 2022: Industry Track}, pages 188--196, 2022.
 
+\bibitem[Bohnet et~al.(2022)]{bohnet2022attributed}
+B.~Bohnet, V.~Q. Tran, P.~Verga, R.~Aharoni, D.~Andor, L.~Baldini~Soares, et~al.
+\newblock Attributed question answering: evaluation and modeling for attributed large language models.
+\newblock arXiv:2212.08037, 2022.
+
+\bibitem[Cohen(1960)]{cohen1960kappa}
+J.~Cohen.
+\newblock A coefficient of agreement for nominal scales.
+\newblock \emph{Educational and Psychological Measurement}, 20(1):37--46, 1960.
+
+\bibitem[Cormack et~al.(2009)]{cormack2009rrf}
+G.~V. Cormack, C.~L.~A. Clarke, and S.~Buettcher.
+\newblock Reciprocal rank fusion outperforms {Condorcet} and individual rank learning methods.
+\newblock In \emph{Proceedings of SIGIR 2009}, pages 758--759, 2009.
+
 \bibitem[Dagdelen et~al.(2024)]{dagdelen2024structured}
 J.~Dagdelen, A.~Dunn, S.~Lee, N.~Walker, A.~S. Rosen, G.~Ceder, K.~A. Persson, and A.~Jain.
 \newblock Structured information extraction from scientific text with large language models.
 \newblock \emph{Nature Communications}, 15:1418, 2024.
+
+\bibitem[DeYoung et~al.(2020)]{deyoung2020eraser}
+J.~DeYoung, S.~Jain, N.~F. Rajani, E.~Lehman, C.~Xiong, R.~Socher, and B.~C. Wallace.
+\newblock {ERASER}: a benchmark to evaluate rationalized {NLP} models.
+\newblock In \emph{Proceedings of ACL 2020}, 2020.
+
+\bibitem[Efron and Tibshirani(1994)]{efron1994bootstrap}
+B.~Efron and R.~J. Tibshirani.
+\newblock \emph{An Introduction to the Bootstrap}.
+\newblock Chapman and Hall/CRC, 1994.
 
 \bibitem[Gao et~al.(2023)]{gao2023alce}
 T.~Gao, H.~Yen, J.~Yu, and D.~Chen.
 \newblock Enabling large language models to generate text with citations.
 \newblock In \emph{Proceedings of EMNLP 2023}, 2023.
 
+\bibitem[Geng et~al.(2025)]{geng2025jsonschemabench}
+S.~Geng, H.~Cooper, M.~Moskal, S.~Jenkins, J.~Berman, N.~Ranchin, R.~West, E.~Horvitz, and H.~Nori.
+\newblock {JSONSchemaBench}: a rigorous benchmark of structured outputs for language models.
+\newblock arXiv:2501.10868, 2025.
+
+\bibitem[Guha et~al.(2023)]{guha2023legalbench}
+N.~Guha, J.~Nyarko, D.~E. Ho, C.~R{\'e}, A.~Chilton, et~al.
+\newblock {LegalBench}: a collaboratively built benchmark for measuring legal reasoning in large language models.
+\newblock In \emph{NeurIPS 2023 Datasets and Benchmarks Track}, 2023.
+
 \bibitem[Hendrycks et~al.(2021)]{hendrycks2021cuad}
 D.~Hendrycks, C.~Burns, A.~Chen, and S.~Ball.
 \newblock {CUAD}: an expert-annotated {NLP} dataset for legal contract review.
 \newblock In \emph{NeurIPS 2021 Datasets and Benchmarks Track}, 2021.
+
+\bibitem[Koreeda and Manning(2021)]{koreeda2021contractnli}
+Y.~Koreeda and C.~D. Manning.
+\newblock {ContractNLI}: a dataset for document-level natural language inference for contracts.
+\newblock In \emph{Findings of EMNLP 2021}, 2021.
+
+\bibitem[Landis and Koch(1977)]{landis1977kappa}
+J.~R. Landis and G.~G. Koch.
+\newblock The measurement of observer agreement for categorical data.
+\newblock \emph{Biometrics}, 33(1):159--174, 1977.
+
+\bibitem[Liu et~al.(2023)]{liu2023verifiability}
+N.~F. Liu, T.~Zhang, and P.~Liang.
+\newblock Evaluating verifiability in generative search engines.
+\newblock In \emph{Findings of EMNLP 2023}, 2023.
 
 \bibitem[Liu et~al.(2025)]{liu2025knots}
 M.~Liu, Q.~Fang, Y.~Yang, C.~Zhao, and K.~Cai.
@@ -543,15 +617,59 @@ M.~Liu, Q.~Fang, Y.~Wu, C.~Zhao, Y.~Yang, and K.~Cai.
 \newblock {NOTAM-Evolve}: a knowledge-guided self-evolving optimization framework with {LLMs} for {NOTAM} interpretation.
 \newblock In \emph{Proceedings of AAAI 2026}, 2026.
 
+\bibitem[Menick et~al.(2022)]{menick2022gophercite}
+J.~Menick, M.~Trebacz, V.~Mikulik, J.~Aslanides, F.~Song, M.~Chadwick, M.~Glaese, S.~Young, L.~Campbell-Gillingham, G.~Irving, and N.~McAleese.
+\newblock Teaching language models to support answers with verified quotes.
+\newblock arXiv:2203.11147, 2022.
+
+\bibitem[{Moffatt v. Air Canada}(2024)]{moffatt2024aircanada}
+\emph{Moffatt v. Air Canada}, 2024 BCCRT 149.
+\newblock British Columbia Civil Resolution Tribunal, 14 February 2024.
+
+\bibitem[{Qwen Team}(2024)]{qwen2024qwen25}
+{Qwen Team} (A.~Yang et~al.).
+\newblock {Qwen2.5} technical report.
+\newblock arXiv:2412.15115, 2024.
+
 \bibitem[Rashkin et~al.(2023)]{rashkin2023ais}
 H.~Rashkin et~al.
 \newblock Measuring attribution in natural language generation models.
 \newblock \emph{Computational Linguistics}, 49(4):777--840, 2023.
 
+\bibitem[Robertson and Zaragoza(2009)]{robertson2009bm25}
+S.~Robertson and H.~Zaragoza.
+\newblock The probabilistic relevance framework: {BM25} and beyond.
+\newblock \emph{Foundations and Trends in Information Retrieval}, 2009.
+
+\bibitem[Tam et~al.(2024)]{tam2024speak}
+Z.~R. Tam, C.-K. Wu, Y.-L. Tsai, C.-Y. Lin, H.-y. Lee, and Y.-N. Chen.
+\newblock Let me speak freely? {A} study on the impact of format restrictions on large language model performance.
+\newblock In \emph{Proceedings of EMNLP 2024: Industry Track}, pages 1218--1236, 2024.
+
+\bibitem[Weller et~al.(2024)]{weller2024according}
+O.~Weller, M.~Marone, N.~Weir, D.~Lawrie, D.~Khashabi, and B.~Van~Durme.
+\newblock ``{According to} \ldots'': prompting language models improves quoting from pre-training data.
+\newblock In \emph{Proceedings of EACL 2024}, 2024.
+
+\bibitem[Wilson(1927)]{wilson1927interval}
+E.~B. Wilson.
+\newblock Probable inference, the law of succession, and statistical inference.
+\newblock \emph{Journal of the American Statistical Association}, 22(158):209--212, 1927.
+
 \bibitem[Wilson et~al.(2016)]{wilson2016opp}
 S.~Wilson et~al.
 \newblock The creation and analysis of a website privacy policy corpus.
 \newblock In \emph{Proceedings of ACL 2016}, 2016.
+
+\bibitem[Xiao et~al.(2024)]{xiao2024cpack}
+S.~Xiao, Z.~Liu, P.~Zhang, N.~Muennighoff, D.~Lian, and J.-Y. Nie.
+\newblock {C-Pack}: packed resources for general {Chinese} embeddings.
+\newblock In \emph{Proceedings of SIGIR 2024}, 2024.
+
+\bibitem[Yao et~al.(2024)]{yao2024taubench}
+S.~Yao, N.~Shinn, P.~Razavi, and K.~Narasimhan.
+\newblock $\tau$-bench: a benchmark for tool-agent-user interaction in real-world domains.
+\newblock arXiv:2406.12045, 2024.
 
 \end{thebibliography}
 
