@@ -1,8 +1,6 @@
 # Citation-grounded extraction of airline refund and change conditions
 
-Code and data for the paper *Asking for Evidence Helps, Enforcing It Can Hurt:
-Citation-Grounded Extraction of Airline Refund and Change Conditions (A Pilot
-Benchmark)* ([`paper/main.tex`](paper/main.tex)).
+Code and data for the paper *Citation-Grounded Extraction of Airline Refund and Change Conditions: A Pilot Benchmark* ([`paper/main.tex`](paper/main.tex)).
 
 The benchmark has 250 clauses from 12 public airline documents (11 carriers):
 166 labelled with a 12-field schema (topic, action, penalty type, amount,
