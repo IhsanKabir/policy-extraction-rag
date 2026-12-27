@@ -11,10 +11,13 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta}
 \usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
 \pgfplotsset{compat=1.17}
 \definecolor{cQwen}{HTML}{257DE0}
 \definecolor{cSonnet}{HTML}{F47230}
 \definecolor{cOpus}{HTML}{00B894}
+\definecolor{cAll}{HTML}{257DE0}
+\definecolor{cUnt}{HTML}{F47230}
 \usepackage{amssymb}
 \usepackage[round]{natbib}
 \usepackage[hidelinks]{hyperref}
@@ -429,7 +432,7 @@ Three results stand out (Table~\ref{tab:norule}). First, asking for quotes makes
 
 \subsection{Document-level robustness}\label{sec:robust}
 
-The 132 scored clauses come from 12 documents, and clauses of one document share wording, so intervals from resampling clauses can be too narrow for new documents. Table~\ref{tab:robust} repeats the key comparisons with a document-level (cluster) bootstrap and gives the range of each difference when one document at a time is left out \res{results/v1c_robustness.json}.
+The 132 scored clauses come from 12 documents, and clauses of one document share wording, so intervals from resampling clauses can be too narrow for new documents. Table~\ref{tab:robust} and Figure~\ref{fig:robust} repeat the key comparisons with a document-level (cluster) bootstrap and gives the range of each difference when one document at a time is left out \res{results/v1c_robustness.json}.
 
 \begin{table}[h]
 \centering
@@ -453,6 +456,61 @@ Opus $-$ Qwen 7B & +20.5 & [+13.5, +31.0]\sig & [+18.9, +23.0] & +19.9 [+9.0, +3
 \caption{Key differences in F1 ($\times$100) against annotator A, with document-level bootstrap intervals (2,000 resamples of the 12 documents) and the range over leaving out each document.}
 \label{tab:robust}
 \end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.85\textwidth, height=7cm, xmin=-28, xmax=38, ymin=0.4, ymax=9.6,
+  ytick={1,...,9}, yticklabels={{Opus $-$ Qwen 7B},{Opus + cite + guide $-$ rules},{Opus $-$ rules},{Gate, Opus},{Gate, Sonnet},{Gate, Qwen 7B},{Citation prompt, Opus + guide},{Citation prompt, Opus},{Citation prompt, Sonnet}},
+  xtick={-25,-20,-15,-10,-5,0,5,10,15,20,25,30,35}, xlabel={Difference in F1 ($\times$100)},
+  axis lines=left, tick label style={font=\footnotesize}, label style={font=\small}, clip mode=individual,
+  legend style={font=\footnotesize, draw=none, at={(0.01,0.99)}, anchor=north west}, legend cell align=left]
+\addlegendimage{only marks, mark=*, mark size=2pt, cAll}\addlegendentry{All 132 records}
+\addlegendimage{only marks, mark=o, mark size=2pt, cUnt, thick}\addlegendentry{100 untouched records}
+\draw[gray!60, dashed] (axis cs:0,0.4) -- (axis cs:0,9.6);
+\draw[gray!25] (axis cs:-28,3.5) -- (axis cs:38,3.5);
+\draw[gray!25] (axis cs:-28,6.5) -- (axis cs:38,6.5);
+\draw[cAll, line width=1pt] (axis cs:1.9,9.17) -- (axis cs:6.9,9.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:4.4,9.17) {};
+\draw[cUnt, line width=1pt] (axis cs:1.0,8.83) -- (axis cs:7.6,8.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:4.1,8.83) {};
+\draw[cAll, line width=1pt] (axis cs:0.8,8.17) -- (axis cs:6.3,8.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:3.9,8.17) {};
+\draw[cUnt, line width=1pt] (axis cs:0.6,7.83) -- (axis cs:6.9,7.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:3.7,7.83) {};
+\draw[cAll, line width=1pt] (axis cs:0.04,7.17) -- (axis cs:6.1,7.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:2.8,7.17) {};
+\draw[cUnt, line width=1pt] (axis cs:1.9,6.83) -- (axis cs:8.0,6.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:4.9,6.83) {};
+\draw[cAll, line width=1pt] (axis cs:-26.3,6.17) -- (axis cs:-8.9,6.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:-18.6,6.17) {};
+\draw[cUnt, line width=1pt] (axis cs:-25.5,5.83) -- (axis cs:-8.1,5.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:-16.2,5.83) {};
+\draw[cAll, line width=1pt] (axis cs:-1.4,5.17) -- (axis cs:0.5,5.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:-0.3,5.17) {};
+\draw[cUnt, line width=1pt] (axis cs:-2.1,4.83) -- (axis cs:0.5,4.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:-0.6,4.83) {};
+\draw[cAll, line width=1pt] (axis cs:0.0,4.17) -- (axis cs:0.7,4.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:0.2,4.17) {};
+\draw[cUnt, line width=1pt] (axis cs:0.0,3.83) -- (axis cs:0.9,3.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:0.3,3.83) {};
+\draw[cAll, line width=1pt] (axis cs:8.7,3.17) -- (axis cs:26.9,3.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:17.1,3.17) {};
+\draw[cUnt, line width=1pt] (axis cs:3.9,2.83) -- (axis cs:18.8,2.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:11.8,2.83) {};
+\draw[cAll, line width=1pt] (axis cs:16.4,2.17) -- (axis cs:36.3,2.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:26.8,2.17) {};
+\draw[cUnt, line width=1pt] (axis cs:13.3,1.83) -- (axis cs:29.8,1.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:21.9,1.83) {};
+\draw[cAll, line width=1pt] (axis cs:13.5,1.17) -- (axis cs:31.0,1.17);
+\node[circle, draw=cAll, fill=cAll, line width=0.9pt, inner sep=1.6pt] at (axis cs:20.5,1.17) {};
+\draw[cUnt, line width=1pt] (axis cs:9.0,0.83) -- (axis cs:31.4,0.83);
+\node[circle, draw=cUnt, fill=white, line width=0.9pt, inner sep=1.6pt] at (axis cs:19.9,0.83) {};
+\end{axis}
+\end{tikzpicture}
+\caption{Key differences in F1 against annotator A, with document-level bootstrap 95\% intervals (2,000 resamples of the 12 documents), on all records and on the records untouched by the consistency passes. An interval that excludes the dashed zero line is significant. Exact values and leave-one-document-out ranges are in Table~\ref{tab:robust}.}
+\label{fig:robust}
+\end{figure}
 
 Document-level intervals are wider, as expected, but every claim keeps its sign and significance. The citation-prompt effect for Opus + guide is borderline on all records (lower bound +0.04) and clear on untouched records. No single document drives any of the effects. This only deals with dependence within documents. With 12 documents from 11 carriers it is not possible to say how the results carry over to other airlines, and all of these comparisons are against annotator A.
 
@@ -536,7 +594,34 @@ Chunk & 1 & 11.2 & 21.7 & 19.3 & 24.1 \\
 \label{tab:retrieval}
 \end{table}
 
-Retrieval loses many relevant clauses (Table~\ref{tab:retrieval}). The intervals are wide (43.4 [27.9, 58.8] for clause hybrid at $k=10$ and 65.1 [44.2, 79.7] for chunk BM25 at $k=5$) and do not separate the three retrievers. Two kinds of clause are hard to find. Many relevant clauses are fragments of a longer rule (``the payment according to this channel dues immediately at change\ldots''), which share few words with any query, and retrieving chunks instead of clauses helps them. And long documents bury them. In the longest (1,161 clauses after removing exact duplicates), four of its five relevant clauses are not in the hybrid clause ranking's top 50, and in the second longest (945) both relevant clauses rank below 35. On the uniformly sampled clauses alone, recall is lower in every cell of Table~\ref{tab:retrieval}, by up to 18 points (53.4 for chunk BM25 at $k=5$), so the first-round and purposive records were easier to find than a typical clause. Even with the best retriever, 30\% of queries have none of their relevant clauses in the top five chunks. Among retrieved clauses that A had judged, 64 to 100\% were relevant at $k \leq 10$, but most retrieved clauses were never judged.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=0.3cm}, width=0.42\textwidth, height=5cm,
+  ymin=0, ymax=70, ytick={0,20,40,60}, axis lines=left, tick label style={font=\footnotesize}, label style={font=\small},
+  title style={font=\small, yshift=-1ex},
+  legend style={font=\footnotesize, draw=none, legend columns=4, at={(1.05,1.22)}, anchor=south, column sep=3pt}]
+\nextgroupplot[title={Clauses}, xtick={5,10,20}, xlabel={$k$}, ylabel={Recall}]
+\addplot[gray, densely dashed, line width=0.9pt, mark=none] coordinates {(5,11.5) (10,22.9) (20,41.2)};
+\addlegendentry{Random}
+\addplot[cQwen, line width=1.2pt, mark=*, mark size=1.6pt] coordinates {(5,28.9) (10,38.6) (20,56.6)};
+\addlegendentry{BM25}
+\addplot[cSonnet, line width=1.2pt, mark=square*, mark size=1.5pt] coordinates {(5,31.3) (10,44.6) (20,63.9)};
+\addlegendentry{Dense}
+\addplot[cOpus, line width=1.2pt, mark=triangle*, mark size=2pt] coordinates {(5,31.3) (10,43.4) (20,63.9)};
+\addlegendentry{Hybrid}
+\nextgroupplot[title={Chunks}, xtick={1,3,5}, xlabel={$k$}, yticklabels={}]
+\addplot[gray, densely dashed, line width=0.9pt, mark=none] coordinates {(1,11.2) (3,33.7) (5,48.7)};
+\addplot[cQwen, line width=1.2pt, mark=*, mark size=1.6pt] coordinates {(1,21.7) (3,49.4) (5,65.1)};
+\addplot[cSonnet, line width=1.2pt, mark=square*, mark size=1.5pt] coordinates {(1,19.3) (3,42.2) (5,55.4)};
+\addplot[cOpus, line width=1.2pt, mark=triangle*, mark size=2pt] coordinates {(1,24.1) (3,42.2) (5,59.0)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Recall@$k$ ($\times$100) of the 83 known-relevant clauses over 23 queries, ranking clauses (left) or the chunks they come from (right). Random is the expected recall of a random ordering. Dense and hybrid coincide at $k=5$ and $k=20$ for clauses. Values are in Table~\ref{tab:retrieval}.}
+\label{fig:retrieval}
+\end{figure}
+
+Retrieval loses many relevant clauses (Table~\ref{tab:retrieval} and Figure~\ref{fig:retrieval}). The intervals are wide (43.4 [27.9, 58.8] for clause hybrid at $k=10$ and 65.1 [44.2, 79.7] for chunk BM25 at $k=5$) and do not separate the three retrievers. Two kinds of clause are hard to find. Many relevant clauses are fragments of a longer rule (``the payment according to this channel dues immediately at change\ldots''), which share few words with any query, and retrieving chunks instead of clauses helps them. And long documents bury them. In the longest (1,161 clauses after removing exact duplicates), four of its five relevant clauses are not in the hybrid clause ranking's top 50, and in the second longest (945) both relevant clauses rank below 35. On the uniformly sampled clauses alone, recall is lower in every cell of Table~\ref{tab:retrieval}, by up to 18 points (53.4 for chunk BM25 at $k=5$), so the first-round and purposive records were easier to find than a typical clause. Even with the best retriever, 30\% of queries have none of their relevant clauses in the top five chunks. Among retrieved clauses that A had judged, 64 to 100\% were relevant at $k \leq 10$, but most retrieved clauses were never judged.
 
 End to end, an extraction counts only if its clause was retrieved. Given the right clause, Opus + cite + guide recovers 78.8\% of the gold field values of these 83 clauses (42.1\% for the rules). Behind a retriever it recovers 30.5 to 37.0\% with ten clauses and 45.3 to 51.4\% with five chunks, depending on the retriever. Retrieval costs 27 to 48 points of field recall, comparable to the 37-point gap between the rule baseline and the best LLM given the right clause.
 
