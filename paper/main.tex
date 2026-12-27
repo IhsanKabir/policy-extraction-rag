@@ -9,7 +9,12 @@
 \usepackage{enumitem}
 \usepackage{amsmath}
 \usepackage{tikz}
-\usetikzlibrary{positioning}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\definecolor{cQwen}{HTML}{257DE0}
+\definecolor{cSonnet}{HTML}{F47230}
+\definecolor{cOpus}{HTML}{00B894}
 \usepackage{amssymb}
 \usepackage[round]{natbib}
 \usepackage[hidelinks]{hyperref}
@@ -255,7 +260,49 @@ Opus 5.5 + guide & 67.0 & 78.8 & 72.6 & 78.2 & 72.7 & 78.2 \\
 \label{tab:ablationpr}
 \end{table}
 
-For the frontier models, the improvement comes from asking for evidence. Precision rises (Opus 57.9 to 67.1 with the gate off) because the model asserts fewer values it cannot point to. Recall falls at the same time (Table~\ref{tab:ablationpr}) \res{results/v1c_sensitivity.json}. With the gate off, Sonnet's precision rises from 57.5 to 72.2 while its recall falls from 70.9 to 64.2, and Opus moves from 57.9 to 67.1 and from 75.7 to 72.1. The F1 gain is therefore a trade that favours precision, which suits a setting where a wrong value costs more than a missing one. The gate then removes almost nothing from their output, because Sonnet and Opus quote nearly every value \res{results/v1c_error_analysis.json}. For Opus + cite + guide it nulls 1 of 417 quoted values and drops 1 of 79 list items. For Sonnet + cite it nulls 8 of 326 values, of which 7 came without a quote. For the 7B model, the prompt change is neutral and the gate does the damage. Qwen returned a citations object but left 139 of its 231 single-valued fields without a quote. Only 4 more had a quote that did not contain the value, and only 2 quotes were absent from the clause. In other words, the 7B model fails the gate because it ignores the output instructions, and it rarely invents a quote. The gate removed 90 of its right values against 59 wrong or spurious ones.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth, height=7cm, xmin=14, xmax=83, ymin=46, ymax=77,
+  xlabel={Recall}, ylabel={Precision}, axis lines=left, clip mode=individual,
+  xtick={20,30,40,50,60,70,80}, ytick={50,55,60,65,70,75},
+  tick label style={font=\footnotesize}, label style={font=\small}]
+\addplot[gray!40, line width=0.5pt, domain=18.6:83, samples=60, forget plot] {30*x/(2*x-30)};
+\node[font=\scriptsize, text=gray, anchor=south] at (axis cs:18.6,77) {F1 30};
+\addplot[gray!40, line width=0.5pt, domain=37.1:83, samples=60, forget plot] {50*x/(2*x-50)};
+\node[font=\scriptsize, text=gray, anchor=south] at (axis cs:37.0,77) {50};
+\addplot[gray!40, line width=0.5pt, domain=49.3:83, samples=60, forget plot] {60*x/(2*x-60)};
+\node[font=\scriptsize, text=gray, anchor=south] at (axis cs:49.1,77) {60};
+\addplot[gray!40, line width=0.5pt, domain=64.7:83, samples=60, forget plot] {70*x/(2*x-70)};
+\node[font=\scriptsize, text=gray, anchor=south] at (axis cs:64.2,77) {70};
+\draw[-{Stealth[length=4pt]}, cQwen, line width=0.9pt, shorten >=2.5pt, shorten <=2.5pt] (axis cs:39.9,52.1) -- (axis cs:37.4,54.2);
+\draw[-{Stealth[length=4pt]}, cQwen, line width=0.9pt, densely dotted, shorten >=2.5pt, shorten <=2.5pt] (axis cs:37.4,54.2) -- (axis cs:17.3,49.0);
+\node[circle, draw=cQwen, fill=white, line width=0.9pt, inner sep=1.7pt] at (axis cs:39.9,52.1) {};
+\node[circle, fill=cQwen, draw=white, line width=0.5pt, inner sep=2pt] at (axis cs:37.4,54.2) {};
+\node[rectangle, fill=cQwen, draw=white, line width=0.5pt, inner sep=1.4pt] at (axis cs:17.3,49.0) {};
+\draw[-{Stealth[length=4pt]}, cSonnet, line width=0.9pt, shorten >=2.5pt, shorten <=2.5pt] (axis cs:70.9,57.5) -- (axis cs:64.2,72.2);
+\node[circle, draw=cSonnet, fill=white, line width=0.9pt, inner sep=1.7pt] at (axis cs:70.9,57.5) {};
+\node[circle, fill=cSonnet, draw=white, line width=0.5pt, inner sep=2pt] at (axis cs:64.2,72.2) {};
+\node[rectangle, fill=cSonnet, draw=white, line width=0.5pt, inner sep=1.4pt] at (axis cs:63.3,72.6) {};
+\draw[-{Stealth[length=4pt]}, cOpus, line width=0.9pt, shorten >=2.5pt, shorten <=2.5pt] (axis cs:75.7,57.9) -- (axis cs:72.1,67.1);
+\node[circle, draw=cOpus, fill=white, line width=0.9pt, inner sep=1.7pt] at (axis cs:75.7,57.9) {};
+\node[circle, fill=cOpus, draw=white, line width=0.5pt, inner sep=2pt] at (axis cs:72.1,67.1) {};
+\node[rectangle, fill=cOpus, draw=white, line width=0.5pt, inner sep=1.4pt] at (axis cs:72.3,67.3) {};
+\draw[-{Stealth[length=4pt]}, cOpus, line width=0.9pt, shorten >=2.5pt, shorten <=2.5pt] (axis cs:78.8,67.0) -- (axis cs:78.2,72.6);
+\node[circle, draw=cOpus, fill=white, line width=0.9pt, inner sep=1.7pt] at (axis cs:78.8,67.0) {};
+\node[circle, fill=cOpus, draw=white, line width=0.5pt, inner sep=2pt] at (axis cs:78.2,72.6) {};
+\node[rectangle, fill=cOpus, draw=white, line width=0.5pt, inner sep=1.4pt] at (axis cs:78.2,72.7) {};
+\node[font=\footnotesize, fill=white, inner sep=1pt, anchor=north west] at (axis cs:40.9,51.6) {Qwen 7B};
+\node[font=\footnotesize, fill=white, inner sep=1pt, anchor=north east] at (axis cs:63.6,71.4) {Sonnet 5.5};
+\node[font=\footnotesize, fill=white, inner sep=1pt, anchor=north] at (axis cs:75.7,56.6) {Opus 5.5};
+\node[font=\footnotesize, fill=white, inner sep=1pt, anchor=south east] at (axis cs:80,74.0) {Opus 5.5 + guide};
+\end{axis}
+\end{tikzpicture}
+\caption{Precision and recall ($\times$100, 132 records) for the plain prompt (open circles), the citation prompt with the gate off (filled circles) and with the gate on (squares). Solid arrows show the prompt effect and the dotted arrow the gate effect; for Sonnet and Opus the gate moves precision and recall by less than 1 point each. Grey curves mark equal F1.}
+\label{fig:pr}
+\end{figure}
+
+For the frontier models, the improvement comes from asking for evidence. Precision rises (Opus 57.9 to 67.1 with the gate off) because the model asserts fewer values it cannot point to. Recall falls at the same time (Table~\ref{tab:ablationpr} and Figure~\ref{fig:pr}) \res{results/v1c_sensitivity.json}. With the gate off, Sonnet's precision rises from 57.5 to 72.2 while its recall falls from 70.9 to 64.2, and Opus moves from 57.9 to 67.1 and from 75.7 to 72.1. The F1 gain is therefore a trade that favours precision, which suits a setting where a wrong value costs more than a missing one. The gate then removes almost nothing from their output, because Sonnet and Opus quote nearly every value \res{results/v1c_error_analysis.json}. For Opus + cite + guide it nulls 1 of 417 quoted values and drops 1 of 79 list items. For Sonnet + cite it nulls 8 of 326 values, of which 7 came without a quote. For the 7B model, the prompt change is neutral and the gate does the damage. Qwen returned a citations object but left 139 of its 231 single-valued fields without a quote. Only 4 more had a quote that did not contain the value, and only 2 quotes were absent from the clause. In other words, the 7B model fails the gate because it ignores the output instructions, and it rarely invents a quote. The gate removed 90 of its right values against 59 wrong or spurious ones.
 
 \paragraph{Do accepted quotes support their values?} The gate only checks that a quote occurs in the clause. A judged a seeded sample of 46 values that passed it (24 from Opus + cite + guide, 22 from Sonnet + cite, drawn across all 12 fields) for whether the quote supports the value \res{results/v1c_audits.json}. 42 were judged supported, 4 partly supported and none unsupported (91.3\%, Wilson 95\% interval [79.7, 96.6]; \citealp{wilson1927interval}). Two of the partial cases are merely incomplete. One is a currency recorded as ``\$'' from the quote ``\$55'' instead of a currency code, and the other a tax refund rule that also lists seats, meals and baggage. In the other two, A judged the value itself doubtful although the quote is real. One is a penalty type left \texttt{unknown} where the clause states a fixed amount, and the other a denied check-in left \texttt{unknown} for before or after departure. For the 8 list items in the sample, the sheet showed the item against the whole clause rather than a separate quote. The sample is small and was judged by the primary annotator alone, so it is no substitute for an entailment test. Still, it suggests that for the frontier models a quote that passes the gate usually does support its value.
 
